@@ -66,6 +66,27 @@ test("helper voice order → live owner queue → owner edit → finalize → st
   await expect(owner.getByRole("article").locator(".text-price", { hasText: /^₹200$/ })).toBeVisible();
   if (SHOTS) await owner.screenshot({ path: `${SHOTS}/owner-receipt.png`, fullPage: true });
 
+  // WhatsApp share opens click-to-chat with the formatted receipt. window.open is
+  // captured, so nothing leaves the browser.
+  await owner.evaluate(() => {
+    const w = window as Window & { openedUrls?: string[] };
+    w.openedUrls = [];
+    w.open = (url?: string | URL) => {
+      w.openedUrls!.push(String(url));
+      return null;
+    };
+  });
+  await owner.getByRole("button", { name: "WhatsApp" }).click();
+  await owner.getByRole("button", { name: "Choose contact in WhatsApp" }).click();
+  const opened = await owner.evaluate(() => (window as Window & { openedUrls?: string[] }).openedUrls ?? []);
+  expect(opened).toHaveLength(1);
+  const waUrl = new URL(opened[0]);
+  expect(`${waUrl.origin}${waUrl.pathname}`).toBe("https://wa.me/");
+  const waText = waUrl.searchParams.get("text") ?? "";
+  expect(waText).toMatch(/^🧾 \*Sharma Kirana Store\*\n/);
+  expect(waText).toContain("500 g × ₹200.00/kg = *₹100.00*");
+  expect(waText).toContain("*Grand Total: ₹200.00*");
+
   // Helper sees the updated status live.
   await helper.goto("/helper/orders");
   await expect(helper.locator("li", { hasText: `Order ${orderLabel}` }).getByText("Finalized")).toBeVisible();

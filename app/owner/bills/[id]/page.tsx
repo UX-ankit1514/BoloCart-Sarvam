@@ -5,7 +5,8 @@ import { CheckCircle2, Copy, MessageCircle, Mic, Printer, Share2, Undo2 } from "
 import { PageHeader } from "@/components/shell";
 import { useSession, useToast } from "@/components/providers";
 import { Banner, Button, Field, LinkButton, Sheet, Skeleton } from "@/components/ui";
-import { ReceiptCard, receiptText } from "@/components/billing/receipt";
+import { ReceiptCard } from "@/components/billing/receipt";
+import { buildReceiptMessage } from "@/lib/client/receipt-message";
 import { api, errorMessage } from "@/lib/client/api";
 import { useDocLive } from "@/lib/client/hooks";
 import { newId } from "@/lib/client/ids";
@@ -32,7 +33,7 @@ function Receipt({ id }: { id: string }) {
   function openWhatsApp(withNumber: boolean) {
     if (!invoice) return;
     // Click-to-chat only: WhatsApp opens with a prefilled message; nothing is sent automatically.
-    const url = `https://wa.me/${withNumber && waNumber ? waNumber : ""}?text=${encodeURIComponent(receiptText(invoice))}`;
+    const url = `https://wa.me/${withNumber && waNumber ? waNumber : ""}?text=${encodeURIComponent(buildReceiptMessage(invoice))}`;
     window.open(url, "_blank", "noopener,noreferrer");
     setWaOpen(false);
     setConfirmPhone(false);
@@ -43,7 +44,7 @@ function Receipt({ id }: { id: string }) {
   async function copy() {
     if (!invoice) return;
     try {
-      await navigator.clipboard.writeText(receiptText(invoice));
+      await navigator.clipboard.writeText(buildReceiptMessage(invoice));
       toast.show("Receipt text copied", "success");
     } catch {
       toast.show("Copy isn't available here. Use Print instead.", "error");
@@ -53,7 +54,7 @@ function Receipt({ id }: { id: string }) {
   async function share() {
     if (!invoice) return;
     try {
-      await navigator.share({ title: `Receipt ${invoice.receiptNumber}`, text: receiptText(invoice) });
+      await navigator.share({ title: `Receipt ${invoice.receiptNumber}`, text: buildReceiptMessage(invoice) });
     } catch {
       /* cancelled or unsupported — receipt stays available */
     }

@@ -4,11 +4,13 @@ import { formatPaise } from "@/lib/domain/money";
 import { formatDateTime } from "@/lib/client/format";
 import type { InvoiceView } from "@/lib/client/types";
 import { Money, Tag } from "@/components/ui";
+import { useConfig } from "@/components/providers";
 
 const PAY_LABEL = { CASH: "Cash", UPI: "UPI", OTHER: "Other" } as const;
 
 /** Printable retail receipt rendered from the immutable invoice snapshot. */
 export function ReceiptCard({ invoice }: { invoice: InvoiceView }) {
+  const demo = useConfig().mode === "demo";
   return (
     <article id="print-receipt" className="rounded-card border border-hairline bg-surface p-5 shadow-sm" aria-label={`Receipt ${invoice.receiptNumber}`}>
       <header className="border-b border-dashed border-control pb-3 text-center">
@@ -74,26 +76,8 @@ export function ReceiptCard({ invoice }: { invoice: InvoiceView }) {
         </p>
       </div>
       <footer className="mt-3 border-t border-dashed border-control pt-3 text-center text-caption text-muted">
-        Retail receipt (demo) — not a GST tax invoice. Billed by {invoice.finalizedByName}. Powered by BoloCart.
+        Retail receipt{demo ? " (demo)" : ""} — not a GST tax invoice. Billed by {invoice.finalizedByName}. Powered by BoloCart.
       </footer>
     </article>
   );
-}
-
-export function receiptText(invoice: InvoiceView): string {
-  const lines = invoice.itemSnapshots.map(
-    (s) => `• ${s.name}${s.variant ? ` ${s.variant}` : ""} — ${formatQuantity(s.quantityBaseUnits, s.baseUnit, s.sellUnit)} × ${formatRate(s.ratePaise, s.sellUnit)} = ${formatPaise(s.amountPaise)}`,
-  );
-  return [
-    `*${invoice.storeSnapshot.name}*`,
-    `Receipt ${invoice.receiptNumber} · ${formatDateTime(invoice.createdAt)}`,
-    ...lines,
-    invoice.discountPaise ? `Discount: ${formatPaise(invoice.discountPaise)}` : null,
-    invoice.taxEnabled && invoice.taxPaise ? `Tax: ${formatPaise(invoice.taxPaise)}` : null,
-    `*Total: ${formatPaise(invoice.totalPaise)}*`,
-    `Payment: ${PAY_LABEL[invoice.paymentMethod]}${invoice.paymentStatus === "RECEIVED" ? " (received)" : " (pending)"}`,
-    "Retail receipt — not a GST invoice. Thank you!",
-  ]
-    .filter(Boolean)
-    .join("\n");
 }
