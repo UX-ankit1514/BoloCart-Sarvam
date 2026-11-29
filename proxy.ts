@@ -13,14 +13,16 @@ export function proxy() {
       "'self' https: wss:";
   const csp = [
     "default-src 'self'",
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+    // apis.google.com: Firebase Auth's loader for Google popup/redirect sign-in.
+    `script-src 'self' 'unsafe-inline' https://apis.google.com${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     `connect-src ${connect}`,
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
-    "frame-src 'self' https://*.firebaseapp.com",
+    // Firebase Auth's sign-in helper iframe: the project's authDomain, or the Auth emulator (http) in demo.
+    `frame-src 'self' https://*.firebaseapp.com${demo ? " http:" : ""}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",

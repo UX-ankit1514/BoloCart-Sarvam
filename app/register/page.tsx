@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { AuthLayout } from "@/components/auth-layout";
-import { useSession } from "@/components/providers";
+import { GoogleSignInButton } from "@/components/google-sign-in";
+import { useConfig, useSession } from "@/components/providers";
 import { Banner, Button, Field } from "@/components/ui";
 import { clientAuth } from "@/lib/client/firebase";
 
@@ -16,6 +17,8 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Live mode is Google-only; demo keeps email/password for the emulator test accounts.
+  const emailSignIn = useConfig().mode === "demo";
 
   useEffect(() => {
     if (session.status === "ready") router.replace("/");
@@ -41,7 +44,10 @@ export default function RegisterPage() {
 
   return (
     <AuthLayout title="Create your account" subtitle="Owners create a store. Helpers join with an invitation code.">
-      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <div className={emailSignIn ? "mb-4" : undefined}>
+        <GoogleSignInButton disabled={busy} divider={emailSignIn} />
+      </div>
+      {emailSignIn && <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <Field label="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required />
         <Field label="Email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <Field label="Password" type="password" autoComplete="new-password" hint="At least 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} required />
@@ -55,7 +61,7 @@ export default function RegisterPage() {
             Sign in
           </Link>
         </p>
-      </form>
+      </form>}
     </AuthLayout>
   );
 }

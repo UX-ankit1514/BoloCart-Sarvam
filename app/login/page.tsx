@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { FlaskConical } from "lucide-react";
 import { AuthLayout } from "@/components/auth-layout";
+import { GoogleSignInButton } from "@/components/google-sign-in";
 import { useConfig, useSession } from "@/components/providers";
 import { Banner, Button, Field } from "@/components/ui";
 import { clientAuth } from "@/lib/client/firebase";
@@ -24,6 +25,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Live mode is Google-only (the Firebase project has Email/Password off); demo keeps the emulator test accounts.
+  const emailSignIn = cfg.mode === "demo";
 
   useEffect(() => {
     if (session.status === "ready" || session.status === "needs-store" || session.status === "revoked") router.replace("/");
@@ -51,7 +54,11 @@ export default function LoginPage() {
 
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to bill orders and manage your kirana store.">
-      <form onSubmit={signIn} className="flex flex-col gap-4" noValidate>
+      <div className={emailSignIn ? "mb-4" : undefined}>
+        <GoogleSignInButton disabled={busy} divider={emailSignIn} />
+      </div>
+      {!emailSignIn && <p className="mt-4 text-center text-body-sm text-muted">New here? Continue with Google, then create your store or join with your owner&rsquo;s code.</p>}
+      {emailSignIn && <form onSubmit={signIn} className="flex flex-col gap-4" noValidate>
         <Field label="Email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         {error && <Banner tone="error">{error}</Banner>}
@@ -64,7 +71,7 @@ export default function LoginPage() {
             Create an account
           </Link>
         </p>
-      </form>
+      </form>}
       {cfg.mode === "demo" && (
         <div className="mt-5 border-t border-hairline pt-4">
           <p className="mb-2 flex items-center gap-1 text-caption font-semibold text-sun-text">
