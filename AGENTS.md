@@ -111,7 +111,7 @@ Keep this root file as the shared manual for Codex, Cursor and Claude Code. Veri
 
 ## 19. Verified setup and project commands
 
-The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). These commands were run and verified on 29 Nov 2026, except `npm run dev:demo` and the live stack, which were not run (development used `firebase emulators:start` plus `next dev`, and no live Firebase project was available). The Bolna script was run only with `--dry-run`. There is no CI workflow yet.
+The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). These commands were run and verified on 29 Nov 2026, except `npm run dev:demo`, which was not run (development used `firebase emulators:start` plus `next dev`). The live stack was run against a real Firebase project and Bolna agent on 29 Nov 2026, and `npm run bolna:sync-agent` (create and `--update`) was run with approval. There is no CI workflow yet.
 
 | Task | Command |
 | --- | --- |
@@ -124,7 +124,7 @@ The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for re
 | E2E (running stack) | `npx playwright install chromium` then `E2E_BASE_URL=http://localhost:3000 npm run test:e2e` |
 | Production build | `npm run build` (Next.js standalone) |
 | Live stack | `docker compose -f docker-compose.live.yml up --build` (requires a filled `.env`) |
-| Bolna agent (writes to your Bolna account; approval required) | `npm run bolna:sync-agent -- --dry-run`, then without `--dry-run` |
+| Bolna agent (writes to your Bolna account; approval required) | `npm run bolna:sync-agent -- --dry-run`, then without `--dry-run`; `-- --update` re-applies the template (e.g. new tunnel URL) |
 
 **Must** · Use commands and prerequisites that exist in the actual repository. Run the applicable checks in the supported environment. Record exact verified commands in the README and keep this section pointed at that source. If a command is missing or blocked, name it and state the reason.
 

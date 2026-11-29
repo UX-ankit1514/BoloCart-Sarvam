@@ -5,7 +5,7 @@
 Project: Wispr × Scaler Hackathon, Round 2 · Status: **functional MVP** (see [what is implemented](#implemented-vs-planned) and [known limitations](docs/limitations.md))
 
 ```bash
-git clone <this-repo> bolocart && cd bolocart
+git clone https://github.com/UX-ankit1514/Bolocart.git bolocart && cd bolocart
 docker compose up          # demo mode, no .env and no paid credentials needed
 # open http://localhost:3000 and tap “Use Owner · Ramesh” or “Use Helper · Rahul”
 ```
@@ -161,7 +161,7 @@ firestore.rules, firestore.indexes.json, firebase.json, Dockerfile, docker-compo
 | --- | --- |
 | App | Next.js 16.4 (App Router, standalone output, `proxy.ts` security headers), React 19.3, TypeScript 5 |
 | Styling | Tailwind CSS 4.3 with the DESIGN.md tokens, Inter (self-hosted via `@fontsource-variable/inter`), Lucide icons |
-| Auth & data | Firebase Authentication (email/password) and Cloud Firestore. Firebase JS SDK 13 on the client, Firebase Admin 14 on the server |
+| Auth & data | Firebase Authentication (Google sign-in and email/password) and Cloud Firestore. Firebase JS SDK 13 on the client, Firebase Admin 14 on the server |
 | Validation | zod 4 |
 | Voice (live) | `@bolna/web-call` 3.0.1 (lazy-loaded) → Bolna agent with Sarvam `saaras:v4` STT, an LLM (template: Gemini 2.5 Flash) and Sarvam `bulbul:v4-flash` TTS |
 | Voice (demo) | Web Speech API plus BoloCart's deterministic Hinglish/Hindi parser |
@@ -200,27 +200,27 @@ All values are read **at runtime**; nothing is baked into the image. `.env.examp
 | `BOLNA_TOOL_AUTH_SECRET` | live voice | App-generated secret of 24+ characters, sent by Bolna as `Authorization: Bearer …` on tool calls |
 | `BOLNA_CALLBACK_BASE_URL` | live voice | Public HTTPS base URL Bolna calls (deploy or tunnel); used by `npm run bolna:sync-agent` |
 | `BOLNA_API_BASE_URL` | optional | Defaults to `https://api.bolna.ai` |
-| `VOICE_MAX_SESSION_SECONDS`, `VOICE_IDLE_TIMEOUT_SECONDS`, `VOICE_DAILY_SESSION_LIMIT` | optional | Cost controls (defaults 90 s, 20 s, 100 sessions per store per day) |
+| `VOICE_MAX_SESSION_SECONDS`, `VOICE_IDLE_TIMEOUT_SECONDS`, `VOICE_DAILY_SESSION_LIMIT` | optional | Cost controls (defaults 90 s, 20 s, 100 sessions per store per day). With Bolna, silence is enforced by the agent's `hangup_after_silence` and the idle value is unused. |
 
 The direct Sarvam/Claude/Gemini keys listed as optional in the PRD are **not used** by this implementation, because all AI runs inside the Bolna agent. They are therefore intentionally left out.
 
 ### Firebase setup
 
 1. Create a Firebase project and a **Web app**. Copy its config into the `NEXT_PUBLIC_FIREBASE_*` variables.
-2. **Authentication → Sign-in method:** enable **Email/Password**. Under **Settings → Authorized domains**, add your app's domain.
+2. **Authentication → Sign-in method:** enable **Google**. Live mode shows only “Continue with Google”; email/password sign-in is kept for the demo emulator accounts. Under **Settings → Authorized domains**, add your app's domain (`localhost` is there by default).
 3. **Firestore:** create the database (a region near India, e.g. `asia-south1`).
-4. Deploy the rules and indexes from this repo: `npx firebase-tools@15.37.0 deploy --only firestore:rules,firestore:indexes --project <id>`.
+4. Deploy the rules and indexes from this repo: `npx firebase-tools@15.37.0 login`, then `npx firebase-tools@15.37.0 deploy --only firestore:rules,firestore:indexes --project <id>`. Use your own login: the default Admin SDK service account can publish rules but is not allowed to create indexes or check enabled APIs (seen on 29 Nov 2026).
 5. Server credentials: **Project settings → Service accounts → Generate new private key**. Put `client_email` and `private_key` in `.env` (keep `\n` escapes, wrap in quotes), **or** run on a platform with Application Default Credentials. Never commit the JSON key.
-6. Start in live mode, register the owner account, and create the store (optionally with the sample catalog).
+6. Start in live mode, sign in with Google as the owner, and create the store (optionally with the sample catalog). Helpers sign in with Google and join with the owner's invitation code.
 
 ### Bolna voice agent setup
 
 Summary below; the full guide with troubleshooting is in [docs/voice-agent.md](docs/voice-agent.md).
 
-1. Get a Bolna API key at [platform.bolna.ai](https://platform.bolna.ai). Browser **web calls** are a beta feature, so ask Bolna to enable them on your account.
+1. Get a Bolna API key at [platform.bolna.ai](https://platform.bolna.ai). (Web-call session minting worked on a standard account on 29 Nov 2026. If the SDK reports `at_capacity` with scope `not_enabled`, ask Bolna to enable web calls.)
 2. Expose the app over **public HTTPS** (deploy, or `cloudflared tunnel --url http://localhost:3000`) and set `BOLNA_CALLBACK_BASE_URL` to that URL.
 3. Generate the tool secret: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` → `BOLNA_TOOL_AUTH_SECRET`.
-4. Create the agent from the sanitized template `config/bolna-agent.template.json`. Run `npm run bolna:sync-agent -- --dry-run` to inspect the payload, then `npm run bolna:sync-agent`. The script prints the new `agent_id`; put it in `BOLNA_AGENT_ID`.
+4. Create the agent from the sanitized template `config/bolna-agent.template.json`. Run `npm run bolna:sync-agent -- --dry-run` to inspect the payload, then `npm run bolna:sync-agent`. The script prints the new `agent_id`; put it in `BOLNA_AGENT_ID`. A `cloudflared` quick-tunnel URL changes every time it restarts: set the new URL in `.env`, then run `npm run bolna:sync-agent -- --update`.
 5. Restart. The voice chip changes from “Demo voice” to “Live AI voice (Bolna)”.
 
 **How the provider callback is secured.** When the mic is tapped, the server mints a Bolna web-call session and a 256-bit, single-user **session token** bound to that user, store and draft, with an expiry. The server builds the `user_data` itself (client values are ignored). The agent prompt passes `{{session_token}}` into every tool call. `POST /api/voice/tools/<tool>` requires **both** the shared Bearer secret **and** a valid, unexpired, unrevoked session token. It re-checks the user's membership, binds tools to the session mode, de-duplicates identical callbacks within 3 s, and validates the payload with zod before it reaches the domain engine.
@@ -273,7 +273,7 @@ Errors use the shape `{ code, message, requestId, fields? }` with stable codes: 
 - **Authorization:** deny by default. Server-side role, ownership and state checks run on every request. The Admin SDK bypasses rules, so every service authorizes explicitly. Helpers cannot finalize, approve prices, change the catalog or invite, even with direct API calls (tested).
 - **Firestore rules:** no client writes anywhere. Helpers read only their own orders. Invitations, voice sessions and idempotency records are backend-only (tested with the Emulator Suite).
 - **Secrets** stay server-side and are read at runtime. `.env`, keys and service-account files are git- and docker-ignored. Bolna's API key never reaches the browser; the browser gets only a ~120 s single-use web-call session.
-- **Abuse controls:** zod validation and a 64 KB body cap on every request; per-user/IP rate limits; invitation guessing limits; voice daily-session cap, max duration and idle hang-up.
+- **Abuse controls:** zod validation and a 64 KB body cap on every request; per-user/IP rate limits; invitation guessing limits; voice daily-session cap, max duration, and a hang-up after the user is silent (enforced by the Bolna agent).
 - **Headers:** CSP, `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy and `Permissions-Policy: microphone=(self)`. CSRF does not apply, because the API uses Bearer tokens, not cookies.
 - **Privacy:** the mic records only during an intentional session. BoloCart stores no audio and keeps only a short “heard” line on the draft for review. Customer phone numbers are never stored. Logs contain request IDs, routes, status codes and timings, never bodies, tokens or receipts.
 - **Audit log:** store creation, invitations, joins and removals, submissions, price-override decisions, finalization, voids, price changes, stock receipts and adjustments.
@@ -286,12 +286,13 @@ No MVP should be considered vulnerability-free without independent security test
 | --- | --- |
 | Everything in [Core features](#core-features), the demo seed, Docker demo + live compose, rules/indexes, tests | Voice business queries (“aaj ki sale?”), installable PWA, background push notifications |
 | Configurable per-product tax (inclusive/exclusive), discounts, payment recording | GST-compliant invoices, real payments, automated WhatsApp Business delivery |
-| Live Bolna path: session mint, tool endpoints, agent template, sync script | End-to-end live Bolna web call **not run** by the developer (needs account enablement and a public callback URL) |
+| Live Bolna path: session mint, tool endpoints, agent template, sync script; real spoken calls ran end to end on 29 Nov 2026 | Multi-item dictation with the current turn-taking setting (`endpointing: 1300`) is not yet confirmed by a spoken call; no hosted deployment |
 
 ## Known limitations
 
 See [docs/limitations.md](docs/limitations.md). Key items:
-- The live Bolna path is implemented and covered by tests with Bolna-shaped requests, but a real web call has not been verified end to end.
+- Live Bolna voice works end to end (real calls on 29 Nov 2026), but turn-taking for long multi-item dictation is still being tuned.
+- `docker compose up` runs **demo mode** (emulators and demo voice). Live AI voice needs your own Bolna account, a public HTTPS URL and the variables above; no credentials are included in this repository.
 - The browser mic needs HTTPS or localhost.
 - Rate limiting is in-memory (single instance).
 - Demo voice is rule-based, not AI.

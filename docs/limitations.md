@@ -4,9 +4,9 @@ The aim is to be honest about what this MVP does and does not do. Everything not
 
 ## Not verified
 
-- **Live Bolna web call end to end.** The session minting, tool endpoints, agent template and sync script are implemented and tested with Bolna-shaped requests, but no real web call was placed. That requires a Bolna account with web calls enabled, a created agent and a public HTTPS callback URL. The template's model and voice IDs should be re-checked against the account. See [voice-agent.md](voice-agent.md#5-verification-status).
+- **Live Bolna voice: multi-item dictation.** Real spoken web calls ran end to end on 29 Nov 2026. Sarvam transcribed Hindi/Hinglish, Gemini called the BoloCart tools, and items appeared on the live draft. Turn-taking is still being tuned: with shorter end-of-speech settings, the agent acted after a mid-order pause and later items in the same breath were lost. The current template waits about 1.3 s of silence (`endpointing: 1300`); a spoken multi-item order with that setting has not been confirmed yet. See [voice-agent.md](voice-agent.md#5-verification-status).
 - **Real phones.** Layouts were checked at 390 × 844 in headless Chromium. Safe areas, the software keyboard, Android Chrome and iOS Safari speech recognition and the native share sheet need checking on physical devices.
-- **Live Firebase project.** Live mode was configuration-validated, but not run against a real Firebase project in this workspace; all runs used the emulators. The rules and indexes are deployable as committed.
+- **Live Firebase project (partly verified).** On 29 Nov 2026 the live stack ran against a real Firebase project: rules and indexes were deployed, Google sign-in and store creation worked, and live voice wrote items to drafts. The full helper → owner → finalize flow was exercised only on the emulators (automated E2E), not on the live project.
 - **Performance targets** in the PRD (p95 sync < 2 s, voice 3–5 s) were not load-tested. Local E2E saw the owner's queue update 4–8 ms after the helper's acknowledged send on one machine.
 
 ## Product scope (by design for the MVP)

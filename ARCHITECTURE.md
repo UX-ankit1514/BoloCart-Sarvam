@@ -138,7 +138,7 @@ The **demo parser** (`lib/domain/voice-parser.ts`):
 ## 9. Security and privacy controls
 
 - Server-side zod validation and a 64 KB body cap on every route.
-- Fixed-window rate limits per user/IP and route, plus invitation guessing limits and voice limits (daily per store, one live session, max duration, idle hang-up).
+- Fixed-window rate limits per user/IP and route, plus invitation guessing limits and voice limits (daily per store, one live session, max duration, and a hang-up after user silence enforced by the Bolna agent).
 - `proxy.ts` sets the CSP (connect sources depend on the mode), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, a `Permissions-Policy` that allows only the mic for self, and COOP.
 - Logs carry the request ID, route with IDs collapsed, status, error code and duration; never bodies, tokens, transcripts or receipts.
 - Audit entries are written in the same transactions as the sensitive actions.
@@ -157,11 +157,12 @@ The **demo parser** (`lib/domain/voice-parser.ts`):
 | Check | Command | Result (29 Nov 2026) |
 | --- | --- | --- |
 | Lint and types | `npm run lint && npm run typecheck` | Pass |
-| Unit (domain) | `npm test` | 42 / 42 pass |
+| Unit (domain) | `npm test` | 44 / 44 pass |
 | Integration (emulators) | `npm run test:integration` | Integration 11 / 11 and security 29 / 29 pass (authz 10, voice tools 9, Firestore rules 10) |
 | E2E (Playwright, two browser contexts) | `E2E_BASE_URL=… npm run test:e2e` | 3 / 3 pass against the Docker stack |
 | Fresh clone | `git clone` → `docker compose up --build` with no `.env` | Healthy in ~30 s with a warm cache. E2E and API smoke pass. A stop/start keeps the data; the seed is not duplicated. |
-| Live Bolna web call · real phones · live Firebase project | — | **Not run** (see [limitations](docs/limitations.md)) |
+| Live stack (`docker-compose.live.yml`) against a real Firebase project and Bolna agent | Manual, 29 Nov 2026 | Health `ok` in live mode. Rules and indexes deployed. Google sign-in, store creation and real spoken Bolna calls writing items to drafts all worked. Live finalize and multi-item dictation at `endpointing: 1300` not yet confirmed (see [limitations](docs/limitations.md)) |
+| Real phones | — | **Not run** |
 
 ## 12. Edge-case traceability (README / PRD §23)
 
