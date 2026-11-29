@@ -50,6 +50,8 @@ export function getServerConfig(): ServerConfig {
     emulators.auth = env("FIREBASE_AUTH_EMULATOR_HOST") ?? "127.0.0.1:9099";
     process.env.FIRESTORE_EMULATOR_HOST = emulators.firestore;
     process.env.FIREBASE_AUTH_EMULATOR_HOST = emulators.auth;
+    // No Google Cloud credentials are needed against emulators; skip the metadata-server probe.
+    process.env.METADATA_SERVER_DETECTION ??= "none";
   } else {
     projectId = env("FIREBASE_PROJECT_ID") ?? "";
     if (!projectId) errors.push("FIREBASE_PROJECT_ID is required in live mode");

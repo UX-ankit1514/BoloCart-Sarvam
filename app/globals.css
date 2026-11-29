@@ -1,0 +1,258 @@
+@import "tailwindcss";
+
+/* BoloCart design tokens — from DESIGN.md ("Open Air"), light theme only. */
+@theme {
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-sky-50: #f0f8ff;
+  --color-sky-100: #e3f2fe;
+  --color-sky-200: #c9e8ff;
+  --color-sky-300: #8fd0fd;
+  --color-sky-400: #4db8fc;
+  --color-sky-500: #1fa4fc;
+  --color-sky-800: #0b568f;
+  --color-sky-900: #092c52;
+  --color-action: #0a78d1;
+  --color-action-hover: #0a6ec0;
+  --color-action-pressed: #095ea6;
+
+  --color-ink: #141a2a;
+  --color-ink-soft: #4a5468;
+  --color-muted: #6b7489;
+  --color-faint: #8a93a6;
+  --color-ghost: #b6becc;
+  --color-night: #0f1115;
+  --color-canvas: #ecf1f7;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f5f8fc;
+  --color-surface-sunken: #eff2f6;
+  --color-hairline: #e6ebf2;
+  --color-control: #d5dde8;
+  --color-control-strong: #aeb8c8;
+
+  --color-ember: #e85a2a;
+  --color-ember-light: #fa7847;
+  --color-ember-soft: #ffede5;
+  --color-ember-text: #c2410c;
+  --color-meadow: #22a447;
+  --color-meadow-soft: #e3f6e8;
+  --color-meadow-text: #136b2f;
+  --color-coral: #f04e4e;
+  --color-coral-soft: #ffe8e8;
+  --color-coral-text: #b42323;
+  --color-sun: #f5b400;
+  --color-sun-soft: #fff4d6;
+  --color-sun-text: #8a5a00;
+
+  --text-display: 40px;
+  --text-display--line-height: 1.1;
+  --text-display--letter-spacing: -0.8px;
+  --text-title-1: 32px;
+  --text-title-1--line-height: 1.19;
+  --text-title-1--letter-spacing: -0.6px;
+  --text-title-2: 24px;
+  --text-title-2--line-height: 1.25;
+  --text-title-2--letter-spacing: -0.36px;
+  --text-title-3: 20px;
+  --text-title-3--line-height: 1.3;
+  --text-title-3--letter-spacing: -0.3px;
+  --text-headline: 17px;
+  --text-headline--line-height: 1.41;
+  --text-headline--letter-spacing: -0.19px;
+  --text-body: 16px;
+  --text-body--line-height: 1.5;
+  --text-body--letter-spacing: -0.18px;
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 1.43;
+  --text-body-sm--letter-spacing: -0.15px;
+  --text-label: 15px;
+  --text-label--line-height: 1.33;
+  --text-label--letter-spacing: -0.15px;
+  --text-caption: 12px;
+  --text-caption--line-height: 1.33;
+  --text-micro: 11px;
+  --text-micro--line-height: 1.27;
+  --text-micro--letter-spacing: 0.22px;
+  --text-price: 28px;
+  --text-price--line-height: 1.14;
+  --text-price--letter-spacing: -0.56px;
+  --text-stat: 20px;
+  --text-stat--line-height: 1.2;
+  --text-stat--letter-spacing: -0.3px;
+
+  --radius-tag: 8px;
+  --radius-sm: 12px;
+  --radius-icon: 14px;
+  --radius-md: 16px;
+  --radius-image: 20px;
+  --radius-card: 24px;
+  --radius-sheet: 32px;
+
+  --shadow-xs: 0 1px 2px rgba(16, 40, 80, 0.06);
+  --shadow-sm: 0 2px 8px rgba(16, 40, 80, 0.06), 0 1px 2px rgba(16, 40, 80, 0.04);
+  --shadow-md: 0 12px 28px -8px rgba(16, 60, 120, 0.14);
+  --shadow-lg: 0 20px 48px -12px rgba(16, 60, 120, 0.2);
+  --shadow-cta: 0 10px 20px -8px rgba(10, 120, 209, 0.55);
+  --shadow-ember: 0 10px 20px -6px rgba(232, 90, 42, 0.5);
+
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+:root {
+  --grad-sky-header: linear-gradient(180deg, #c9e8ff 0%, #ecf1f7 100%);
+  --grad-sky-hero: linear-gradient(180deg, #2eb9f2 0%, #8fd0fd 55%, #e3f2fe 100%);
+  --grad-action: linear-gradient(180deg, #1a8ce6 0%, #0a78d1 100%);
+  --grad-ember: linear-gradient(180deg, #fa7847 0%, #e85a2a 100%);
+  --ring-focus: 0 0 0 2px #ffffff, 0 0 0 4px #1fa4fc, 0 0 0 8px #e3f2fe;
+  --dock-height: 64px;
+}
+
+/* Mobile baseline (mobile-native): no tap flash, no font inflation, no page-level overscroll. */
+html {
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+body {
+  min-height: 100dvh;
+  overscroll-behavior: none;
+}
+
+/* iOS zooms into inputs under 16px; keep 16px instead of disabling zoom. */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
+/* Controls are not content: no long-press selection, no 300ms double-tap wait. */
+button,
+a,
+[role="button"],
+label.tappable {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-focus);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.sky-header {
+  background: var(--grad-sky-header);
+}
+.sky-hero {
+  background: var(--grad-sky-hero);
+}
+.grad-action {
+  background: var(--grad-action);
+}
+.grad-ember {
+  background: var(--grad-ember);
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pb-dock {
+  padding-bottom: calc(var(--dock-height) + 32px + env(safe-area-inset-bottom, 0px));
+}
+
+.scroll-contain {
+  overscroll-behavior: contain;
+}
+
+/* Mic level ring driven by real audio/SDK activity (--level 0..1). */
+.mic-ring {
+  transform: scale(calc(1 + var(--level, 0) * 0.35));
+  opacity: calc(0.25 + var(--level, 0) * 0.5);
+  transition: transform 90ms linear, opacity 90ms linear;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.sheet-in {
+  animation: sheet-in 320ms var(--ease-sheet);
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.toast-in {
+  animation: toast-in 200ms var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+  .mic-ring {
+    transform: none;
+  }
+}
+
+/* Receipt printing: only the receipt card is printed. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #print-receipt,
+  #print-receipt * {
+    visibility: visible;
+  }
+  #print-receipt {
+    position: absolute;
+    inset: 0;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+}

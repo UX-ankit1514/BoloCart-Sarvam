@@ -1,0 +1,44 @@
+# Default: DEMO MODE. `docker compose up` works on a fresh clone with no .env file
+# and no paid credentials: Firebase emulators + synthetic seeded store.
+name: bolocart
+
+services:
+  firebase-emulator:
+    build:
+      context: .
+      dockerfile: docker/emulator.Dockerfile
+    environment:
+      FIREBASE_PROJECT_ID: demo-bolocart
+    ports:
+      # The browser talks to the emulators directly, so these must be reachable from it.
+      - "${AUTH_EMULATOR_PUBLIC_PORT:-9099}:9099"
+      - "${FIRESTORE_EMULATOR_PUBLIC_PORT:-8080}:8080"
+      - "${EMULATOR_UI_PORT:-4000}:4000"
+    volumes:
+      - emulator-data:/data
+    stop_signal: SIGINT
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_MODE: demo
+      FIREBASE_PROJECT_ID: demo-bolocart
+      FIRESTORE_EMULATOR_HOST: firebase-emulator:8080
+      FIREBASE_AUTH_EMULATOR_HOST: firebase-emulator:9099
+      AUTH_EMULATOR_PUBLIC_PORT: ${AUTH_EMULATOR_PUBLIC_PORT:-9099}
+      FIRESTORE_EMULATOR_PUBLIC_PORT: ${FIRESTORE_EMULATOR_PUBLIC_PORT:-8080}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      firebase-emulator:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  emulator-data:

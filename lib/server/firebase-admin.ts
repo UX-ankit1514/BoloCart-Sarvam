@@ -33,10 +33,22 @@ function getApp(): App {
   return app;
 }
 
+// Cached on globalThis: dev reloads re-evaluate this module but reuse the SDK instance,
+// and Firestore#settings() may only be called once per instance.
+const g = globalThis as typeof globalThis & { __bolocartDb?: Firestore };
+
 export function adminDb(): Firestore {
   if (db) return db;
-  db = getFirestore(getApp());
-  db.settings({ ignoreUndefinedProperties: true });
+  if (!g.__bolocartDb) {
+    const instance = getFirestore(getApp());
+    try {
+      instance.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      /* already configured by another module graph in this process */
+    }
+    g.__bolocartDb = instance;
+  }
+  db = g.__bolocartDb;
   return db;
 }
 

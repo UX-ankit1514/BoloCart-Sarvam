@@ -21,7 +21,10 @@ export const DEMO_USERS = [
 ];
 
 type SeedState = "pending" | "ready" | "error" | "skipped";
-const state: { status: SeedState; message?: string } = { status: "pending" };
+// Shared through globalThis: instrumentation and route handlers are separate module graphs.
+const g = globalThis as typeof globalThis & { __bolocartSeed?: { status: SeedState; message?: string } };
+g.__bolocartSeed ??= { status: "pending" };
+const state = g.__bolocartSeed;
 export const seedStatus = () => ({ ...state });
 
 export async function ensureDemoSeed(): Promise<void> {

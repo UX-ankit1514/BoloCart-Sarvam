@@ -2,7 +2,7 @@
 // Every external input — including AI/voice output — is validated here first.
 import { z } from "zod";
 
-export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{6,64}$/, "Invalid id");
+export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{3,64}$/, "Invalid id");
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).optional().nullable();
 

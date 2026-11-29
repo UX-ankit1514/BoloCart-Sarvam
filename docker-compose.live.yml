@@ -1,0 +1,18 @@
+# LIVE MODE: real Firebase project (+ optional Bolna voice). Requires a filled .env.
+#   cp .env.example .env   # fill the live values
+#   docker compose -f docker-compose.live.yml up --build
+# Startup validates configuration; the app never falls back to demo mode silently.
+name: bolocart-live
+
+services:
+  app:
+    build:
+      context: .
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      APP_MODE: live
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    restart: unless-stopped

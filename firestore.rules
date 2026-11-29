@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// BoloCart Firestore security rules.
+// - Deny by default.
+// - ALL client writes are denied: every mutation goes through the authorized
+//   backend (Admin SDK) which re-checks identity, membership, role and state.
+// - Helpers read only their own orders; the catalog reaches helpers through the
+//   API with helper-safe fields (no stock, no revenue).
+// - Owners read their own store's business data. No cross-store access.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function memberPath(storeId) {
+      return /databases/$(database)/documents/stores/$(storeId)/members/$(request.auth.uid);
+    }
+    function isActiveMember(storeId) {
+      return signedIn() && exists(memberPath(storeId)) && get(memberPath(storeId)).data.status == 'ACTIVE';
+    }
+    function isOwner(storeId) {
+      return isActiveMember(storeId) && get(memberPath(storeId)).data.role == 'OWNER';
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /stores/{storeId} {
+      allow read: if isActiveMember(storeId);
+
+      // A user may always read their OWN membership (to detect revocation).
+      match /members/{uid} {
+        allow read: if signedIn() && (request.auth.uid == uid || isOwner(storeId));
+      }
+
+      match /orders/{orderId} {
+        allow read: if isOwner(storeId)
+          || (isActiveMember(storeId) && resource.data.createdBy == request.auth.uid);
+      }
+
+      match /products/{productId} {
+        allow read: if isOwner(storeId);
+      }
+      match /invoices/{invoiceId} {
+        allow read: if isOwner(storeId);
+      }
+      match /stockMovements/{movementId} {
+        allow read: if isOwner(storeId);
+      }
+      match /stockReceipts/{receiptId} {
+        allow read: if isOwner(storeId);
+      }
+      match /auditLogs/{eventId} {
+        allow read: if isOwner(storeId);
+      }
+      match /usage/{day} {
+        allow read: if isOwner(storeId);
+      }
+      match /settings/{settingId} {
+        allow read: if isOwner(storeId);
+      }
+      // idempotency/*: no client access (default deny)
+    }
+    // invitations/*, voiceSessions/*, _meta/*: backend only (default deny)
+  }
+}
