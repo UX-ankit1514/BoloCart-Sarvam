@@ -4,6 +4,8 @@
 
 Project: Wispr × Scaler Hackathon, Round 2 · Status: **functional MVP** (see [what is implemented](#implemented-vs-planned) and [known limitations](docs/limitations.md))
 
+**Live app:** https://bolocart.vercel.app runs in live mode, with Google sign-in, a real Firebase project and Bolna AI voice. Open it on a phone, tap **Continue with Google**, then create a store or join one with an invitation code. Reviewers who want the self-contained demo with seeded data use `docker compose up` below.
+
 ```bash
 git clone https://github.com/UX-ankit1514/Bolocart.git bolocart && cd bolocart
 docker compose up          # demo mode, no .env and no paid credentials needed
@@ -200,6 +202,7 @@ All values are read **at runtime**; nothing is baked into the image. `.env.examp
 | `BOLNA_TOOL_AUTH_SECRET` | live voice | App-generated secret of 24+ characters, sent by Bolna as `Authorization: Bearer …` on tool calls |
 | `BOLNA_CALLBACK_BASE_URL` | live voice | Public HTTPS base URL Bolna calls (deploy or tunnel); used by `npm run bolna:sync-agent` |
 | `BOLNA_API_BASE_URL` | optional | Defaults to `https://api.bolna.ai` |
+| `NODE_OPTIONS` | Vercel only | `--experimental-require-module`. Vercel's Node runtime otherwise refuses `require()` of the ES-module-only `jose`, which `firebase-admin` → `jwks-rsa` loads (Docker's Node 22 allows it). |
 | `VOICE_MAX_SESSION_SECONDS`, `VOICE_IDLE_TIMEOUT_SECONDS`, `VOICE_DAILY_SESSION_LIMIT` | optional | Cost controls (defaults 90 s, 20 s, 100 sessions per store per day). With Bolna, silence is enforced by the agent's `hangup_after_silence` and the idle value is unused. |
 
 The direct Sarvam/Claude/Gemini keys listed as optional in the PRD are **not used** by this implementation, because all AI runs inside the Bolna agent. They are therefore intentionally left out.
@@ -224,6 +227,19 @@ Summary below; the full guide with troubleshooting is in [docs/voice-agent.md](d
 5. Restart. The voice chip changes from “Demo voice” to “Live AI voice (Bolna)”.
 
 **How the provider callback is secured.** When the mic is tapped, the server mints a Bolna web-call session and a 256-bit, single-user **session token** bound to that user, store and draft, with an expiry. The server builds the `user_data` itself (client values are ignored). The agent prompt passes `{{session_token}}` into every tool call. `POST /api/voice/tools/<tool>` requires **both** the shared Bearer secret **and** a valid, unexpired, unrevoked session token. It re-checks the user's membership, binds tools to the session mode, de-duplicates identical callbacks within 3 s, and validates the payload with zod before it reaches the domain engine.
+
+### Hosted deployment (Vercel)
+
+The live app at https://bolocart.vercel.app was deployed this way on 29–30 Nov 2026. Firebase still provides Auth and Firestore; Vercel only runs the Next.js server. Firebase App Hosting would need the Blaze plan.
+
+1. `npx vercel@68.0.0 login`, then `npx vercel@68.0.0 link --yes --project bolocart`. `.vercelignore` keeps `.env` and keys out of the upload.
+2. Add the live variables above as **Production** environment variables. Use `--sensitive` for `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `BOLNA_API_KEY` and `BOLNA_TOOL_AUTH_SECRET`. Also set `APP_MODE=live` and `NODE_OPTIONS=--experimental-require-module`. The hosted app uses `VOICE_DAILY_SESSION_LIMIT=30`.
+3. Project settings: Node.js **22.x**, function region **bom1** (Mumbai, next to Firestore `asia-south1`).
+4. `npx vercel@68.0.0 deploy --prod`, then check `https://<domain>/api/health` → `"mode":"live"`.
+5. Add the domain to **Firebase → Authentication → Settings → Authorized domains**.
+6. Set `BOLNA_CALLBACK_BASE_URL=https://<domain>` and run `npm run bolna:sync-agent -- --update`, so the agent's tools call the hosted app instead of a tunnel.
+
+Git pushes do not trigger deployments on this project; deploy with the CLI. Rate limits are in memory per instance (see limitations).
 
 ## Testing
 
@@ -286,7 +302,7 @@ No MVP should be considered vulnerability-free without independent security test
 | --- | --- |
 | Everything in [Core features](#core-features), the demo seed, Docker demo + live compose, rules/indexes, tests | Voice business queries (“aaj ki sale?”), installable PWA, background push notifications |
 | Configurable per-product tax (inclusive/exclusive), discounts, payment recording | GST-compliant invoices, real payments, automated WhatsApp Business delivery |
-| Live Bolna path: session mint, tool endpoints, agent template, sync script; real spoken calls ran end to end on 29 Nov 2026 | Multi-item dictation with the current turn-taking setting (`endpointing: 1300`) is not yet confirmed by a spoken call; no hosted deployment |
+| Live Bolna path: session mint, tool endpoints, agent template, sync script; real spoken calls ran end to end on 29 Nov 2026 | Multi-item dictation with the current turn-taking setting (`endpointing: 1300`) is not yet confirmed by a spoken call |
 
 ## Known limitations
 
@@ -302,7 +318,7 @@ See [docs/limitations.md](docs/limitations.md). Key items:
 | Item | Link |
 | --- | --- |
 | Public walkthrough video | _to be added before submission_ |
-| Deployed app | _not deployed_ (the optional deployment is not done yet) |
+| Deployed app | https://bolocart.vercel.app (live mode: Google sign-in, Firebase, Bolna voice) |
 | Idea deck | _to be added before submission_ |
 
 **Wispr Flow** was used as the voice interface for development: dictating requirements and prompts to Claude Code, and describing UI changes and bugs. The typed-command box in the app also accepts Wispr Flow dictation on supported devices.

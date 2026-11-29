@@ -1,0 +1,17 @@
+# `vercel deploy` uploads the local folder and does NOT read .gitignore.
+# Secrets live in Vercel project environment variables, never in uploaded files.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+*-firebase-adminsdk-*.json
+
+# Local build output and test artefacts
+node_modules
+.next
+test-results
+playwright-report
+emulator-data
+*.log

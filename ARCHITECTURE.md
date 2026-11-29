@@ -150,7 +150,7 @@ The **demo parser** (`lib/domain/voice-parser.ts`):
 - `docker/emulator.Dockerfile`: Node 22 + Java 21 + `firebase-tools` 15.37 with the Firestore emulator and UI pre-downloaded. Data persists in a volume via export-on-exit and import-if-present. Compose sends SIGINT for a clean export.
 - `docker-compose.yml` (demo, default, no `.env` needed) and `docker-compose.live.yml` (live, requires `.env`).
 - The demo seed runs from `instrumentation.ts` in the background with retries. It is idempotent (deterministic IDs and a `_meta/demoSeed` marker). `/api/health` is `ok` only once the seed is ready.
-- For a hosted deployment (optional, not done): any Node host or container platform with HTTPS. Set the live variables, deploy the rules and indexes, add the domain to Firebase authorized domains, and point Bolna's tools at the public URL.
+- Hosted deployment (done 29–30 Nov 2026): Vercel runs the Next.js server at https://bolocart.vercel.app (Node 22, region `bom1`, `NODE_OPTIONS=--experimental-require-module` for `firebase-admin`'s ESM-only `jose`). Firebase Auth and Firestore stay on Firebase. Secrets are Vercel *sensitive* environment variables. The domain is a Firebase authorized domain, and Bolna's tools point at it. See README → Hosted deployment.
 
 ## 11. Verification status
 

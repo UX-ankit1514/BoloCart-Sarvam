@@ -124,6 +124,7 @@ The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for re
 | E2E (running stack) | `npx playwright install chromium` then `E2E_BASE_URL=http://localhost:3000 npm run test:e2e` |
 | Production build | `npm run build` (Next.js standalone) |
 | Live stack | `docker compose -f docker-compose.live.yml up --build` (requires a filled `.env`) |
+| Hosted deploy (Vercel; approval required) | `npx vercel@68.0.0 deploy --prod` from the linked folder (see README → Hosted deployment) |
 | Bolna agent (writes to your Bolna account; approval required) | `npm run bolna:sync-agent -- --dry-run`, then without `--dry-run`; `-- --update` re-applies the template (e.g. new tunnel URL) |
 
 **Must** · Use commands and prerequisites that exist in the actual repository. Run the applicable checks in the supported environment. Record exact verified commands in the README and keep this section pointed at that source. If a command is missing or blocked, name it and state the reason.

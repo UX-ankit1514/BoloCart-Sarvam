@@ -22,7 +22,7 @@ The aim is to be honest about what this MVP does and does not do. Everything not
 - **The demo voice is rule-based**, not AI. It handles the PRD and README phrasing patterns plus common Hinglish and Devanagari number, unit and command words, but free-form sentences outside those patterns may need manual correction. The live Bolna path is the AI path.
 - **The browser microphone needs a secure context** (HTTPS or `localhost`). Phones opening the plain-HTTP LAN address can use everything except the mic; the typed-command box still works.
 - **Chrome's speech recognition** sends audio to Google's speech service. The demo-mode sheet discloses this. BoloCart itself stores no audio.
-- **Rate limits are in-memory and per instance.** Running several app instances needs a shared store such as Redis.
+- **Rate limits are in-memory and per instance.** Running several app instances needs a shared store such as Redis. On Vercel, several function instances can run at once, so limits are approximate there.
 - **Offline support is limited to drafts**, as the PRD intends (online-first). Sending, review, finalization and live voice need connectivity. Prices on an offline draft are provisional until synced. If the owner changes a draft while a helper is offline, the queued edits are replayed against the latest version. Edits to lines that no longer exist are reported, not silently merged.
 - **Concurrency:** stock lives on each product document. Many simultaneous sales of one SKU contend on that document. Firestore transactions keep it correct; a sharded counter would be needed at much larger scale.
 - **Receipt numbers** are sequential per store and allocated inside the finalize transaction on the store document (a contention point at very high volume).
