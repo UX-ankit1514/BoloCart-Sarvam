@@ -111,7 +111,7 @@ Keep this root file as the shared manual for Codex, Cursor and Claude Code. Veri
 
 ## 19. Verified setup and project commands
 
-The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). These commands were run and verified on 29 Nov 2026. There is no CI workflow yet.
+The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). These commands were run and verified on 29 Nov 2026, except `npm run dev:demo` and the live stack, which were not run (development used `firebase emulators:start` plus `next dev`, and no live Firebase project was available). The Bolna script was run only with `--dry-run`. There is no CI workflow yet.
 
 | Task | Command |
 | --- | --- |
