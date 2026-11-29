@@ -181,13 +181,10 @@ export function VoicePanel({ target, ensureTarget, onTranscript, disabled, disab
       else if (s === "active") setState("listening");
       else if (s === "ended") setState((prev) => (prev === "error" || prev === "denied" ? prev : "done"));
     });
-    let lastActivity = Date.now();
-    const idle = setInterval(() => {
-      // Inactivity timeout (cost control): hang up when nobody has spoken for a while.
-      if (Date.now() - lastActivity > cfg.voice.idleTimeoutSeconds * 1000) void stopAll();
-    }, 1000);
+    // Silence cost control is server-side: the agent's hangup_after_silence measures the USER's silence.
+    // The SDK's volume-level is the AGENT's audio only, so a browser idle timer built on it would hang up
+    // on a user who dictates a long list while the agent stays quiet. The max-session timer below still applies.
     call.on("volume-level", (v: number) => {
-      if (v > 0.05) lastActivity = Date.now();
       setLevel(v);
       setState((prev) => (prev === "listening" || prev === "speaking" ? (v > 0.08 ? "speaking" : "listening") : prev));
     });
@@ -196,7 +193,6 @@ export function VoicePanel({ target, ensureTarget, onTranscript, disabled, disab
     });
     call.on("call-end", () => {
       clearTimer();
-      clearInterval(idle);
       if (sessionIdRef.current) {
         void api(`/api/voice/session/${sessionIdRef.current}/end`, { body: {} }).catch(() => undefined);
         sessionIdRef.current = null;

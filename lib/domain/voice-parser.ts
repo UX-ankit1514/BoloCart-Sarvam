@@ -79,6 +79,8 @@ const FILLERS = new Set(
     "aaj", "aaye", "aaya", "aayi", "aaye", "mila", "mile", "received", "stock", "naya", "new", "bas", "ok", "okay", "haan",
     "achha", "accha", "theek", "thik", "yaar", "customer", "ko", "se", "for", "with", "liye", "wo", "woh", "yeh", "ye",
     "kya", "na", "abhi", "now", "just", "only", "sirf", "de", "it", "is", "in",
+    // relative "jo" as in "aata jo 60 rupaye kilo hai" (seen in a live Bolna call, 29 Nov 2026)
+    "jo",
   ].map(phoneticWord),
 );
 

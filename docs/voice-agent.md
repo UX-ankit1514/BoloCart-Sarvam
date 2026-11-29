@@ -42,7 +42,7 @@ Bolna ── POST /api/voice/tools/<tool>  Authorization: Bearer BOLNA_TOOL_AUTH
 
 Prerequisites:
 - A Bolna account with an API key ([platform.bolna.ai](https://platform.bolna.ai)).
-- **Web calls enabled.** The Web Call SDK is a beta feature that Bolna enables on request. Without it, the SDK reports `at_capacity` with scope `not_enabled`.
+- **Web calls enabled.** Session minting worked on a standard account on 29 Nov 2026. If the SDK reports `at_capacity` with scope `not_enabled`, ask Bolna to enable web calls.
 - A **public HTTPS** URL for the app that Bolna can reach. For local testing: `cloudflared tunnel --url http://localhost:3000`. If you restrict inbound IPs, allow Bolna's documented source IPs: 13.203.39.153, 13.126.9.249, 13.202.133.53.
 
 ```bash
@@ -52,16 +52,19 @@ cp .env.example .env
 npm ci
 npm run bolna:sync-agent -- --dry-run      # inspect the payload (secret redacted)
 npm run bolna:sync-agent                   # POST /v2/agent → prints the agent id
+# later, after the tunnel URL changes (quick tunnels change on every restart):
+npm run bolna:sync-agent -- --update       # PUT /v2/agent/{BOLNA_AGENT_ID} with the new URL
 # put BOLNA_AGENT_ID=<id> in .env and restart the app
 ```
 
 The template `config/bolna-agent.template.json` contains:
-- **Transcriber:** Sarvam `saaras:v4`, language `hi`, with grocery keywords.
+- **Transcriber:** Sarvam `saaras:v4`, language `hi`, with grocery keywords and a kirana `context` description. Turn-taking: `endpointing: 1300` (about 1.3 s of silence ends the user's turn) and the default `incremental_delay: 400`. Live calls on 29–30 Nov showed the agent acting about 0.7 s after a pause with `endpointing: 700`, so a thinking pause mid-order (“1 किलो आटा जो …”) ended the turn and later items or prices were lost. Raising Linear Delay from 900 to 1400 ms changed nothing; endpointing is the setting that decides the turn end. Lower these for snappier replies only after testing with real dictation. The user-online check asks “Ji, aap line par hain?” after 12 s of silence.
 - **LLM:** `google` / `gemini-2.5-flash`, temperature 0.2. The PRD prefers a Gemini Flash-class model; Claude Haiku-class is the alternative.
 - **Synthesizer:** Sarvam `bulbul:v4-flash`, voice `aparna_hi_customer`, Hindi.
 - **Input/output:** `freeswitch` (Bolna's web-calling transport).
 - **Seven custom functions:** `apply_order_actions`, `resolve_clarification`, `get_order_summary`, `undo_order_action`, `search_products`, `prepare_stock_receipt` and `get_stock_summary`. Each POSTs to `{BOLNA_CALLBACK_BASE_URL}/api/voice/tools/<name>` with `api_token: Bearer <secret>`.
-- **The system prompt:** the PRD §18 rules plus tool-usage instructions. `{{session_token}}`, `{{store_name}}`, `{{mode}}` and `{{agent_language}}` are filled from `user_data`.
+- **Tool filler:** each tool has a Hinglish `pre_call_message` (“Ek second.”). An empty one makes Bolna speak its default English filler.
+- **The system prompt:** the PRD §18 rules plus tool-usage instructions. It also explains how Sarvam's output arrives: Devanagari pieces ending in `।`, which is never a decimal point, with echoed leading words. It sets the Roman-script command format (`N rupaye kilo` for rates, `N rupaye wala` for pack prices). It treats one dictated flow as one command, answers “Haan ji” instead of acting on a half item, and confirms implausible “1 gram” staples. `{{session_token}}`, `{{store_name}}`, `{{mode}}` and `{{agent_language}}` are filled from `user_data`.
 
 > **Verify before relying on it:**
 > - The model and voice IDs (check them with Bolna's *List TTS providers* / *List voices* APIs).
@@ -72,7 +75,7 @@ The template `config/bolna-agent.template.json` contains:
 
 ### Why the agent sends a `command`, not raw JSON
 
-Bolna fills `%(name)s` placeholders straight into each function's JSON body template, and a JSON array inside a JSON string is fragile there. The agent therefore rewrites the user's words into one plain, quote-free command, e.g. `aadha kilo chawal, 2 packet Maggi 70 gram wali, ek Diet Coke` or `Maggi 1 kar do`. The server runs that command through the same tested parser as demo voice. The endpoint also accepts an `actions` JSON array (validated with zod) for agents or providers that can send structured data.
+Bolna fills each `%(name)s` placeholder in a function's `param` object with a string the LLM produced, so nested JSON arrays are fragile there. (The v2 API takes `api_tools.tools` as an array and `param` as an object; a stringified tools array was rejected with HTTP 400 on 29 Nov 2026.) The agent therefore rewrites the user's words into one plain, quote-free command, e.g. `aadha kilo chawal, 2 packet Maggi 70 gram wali, ek Diet Coke` or `Maggi 1 kar do`. The server runs that command through the same tested parser as demo voice. The endpoint also accepts an `actions` JSON array (validated with zod) for agents or providers that can send structured data.
 
 ## 3. Tool contract
 
@@ -91,7 +94,7 @@ Errors return `{ code, message }`, for example `VOICE_SESSION_INVALID` (401), `F
 ## 4. Cost controls
 
 - **Server:** `VOICE_MAX_SESSION_SECONDS` (default 90) sets the session expiry, plus an auto-hang-up in the browser. `VOICE_DAILY_SESSION_LIMIT` (default 100 per store per day) is enforced at mint. There is also one live session per user and per-user mint/tool rate limits.
-- **Browser:** hangs up after `VOICE_IDLE_TIMEOUT_SECONDS` (default 20) without audio activity. The agent template also sets `call_terminate: 90` and `hangup_after_silence: 20`.
+- **Silence:** enforced by Bolna: the agent template sets `hangup_after_silence: 20`, which measures the user's silence, plus `call_terminate: 90`. The browser no longer runs its own idle timer, because the SDK's `volume-level` event reports only the agent's audio and would hang up on a user dictating a long list. `VOICE_IDLE_TIMEOUT_SECONDS` is still read but unused (kept for `.env` compatibility).
 - **Settings → Voice usage today:** sessions, commands, failed commands, estimated seconds and bills finalized (`stores/{id}/usage/{date}`). Divide provider invoices by finalized bills to estimate cost per bill.
 
 ## 5. Verification status
@@ -101,7 +104,10 @@ Errors return `{ code, message }`, for example `VOICE_SESSION_INVALID` (401), `F
 | Tool endpoint security: secret, session, expiry, duplicates, invalid output, mode binding, server-built `user_data` | Automated tests (`tests/security/voice-tools.test.ts`) with the Bolna mint API stubbed |
 | Demo voice parser on every PRD/README utterance (Hinglish + Devanagari) | Automated tests (`tests/unit/voice-engine.test.ts`) |
 | Browser speech recognition in Chrome on `localhost` | Manual check required on your device (headless tests use the typed-command input) |
-| **Real Bolna web call end to end** | **Not verified.** It needs a Bolna account with web calls enabled, a created agent and a public HTTPS callback. Run section 2, then try: *“Aadha kilo chawal, ek Diet Coke aur do packet Maggi”* → the agent asks which Maggi → *“bees rupaye wala”* → items appear on screen. |
+| Agent creation, model/voice IDs, session mint against a real Bolna account | Verified 29 Nov 2026: the template's Gemini 2.5 Flash, Sarvam `saaras:v4`, `bulbul:v4-flash` and `aparna_hi_customer` exist; the agent was created; `/api/voice/session` minted a real session; the tunnelled tool endpoint rejected a wrong secret (401) |
+| Spoken calls, 29 Nov 2026 (before the fixes above) | Two real calls were reviewed in Bolna's execution logs. Sarvam heard the Hindi correctly but split it at pauses (`1 किलो आटा जो 10।` + `60 रुपया का है।`). Gemini then read `।` as a decimal point (`10।60` → ₹10.60, `1।1 किलो` → 1.1 kg). The parser also missed the product in `आटा जो …`. All three are fixed in the template and parser (regression test in `tests/unit/voice-engine.test.ts`). |
+| Spoken calls, 29 Nov 2026 (after the parsing fixes) | Items were added end to end through the tools (e.g. 1 L milk, 1 kg atta, Maggi ₹10 → total ₹124). The agent still acted on mid-order pauses at `endpointing: 700`, so it now uses `endpointing: 1300`. |
+| **Multi-item dictation at `endpointing: 1300`** | **Not verified yet.** It needs a person speaking into a browser mic. Run section 2, then try: *“Aadha kilo chawal, ek Diet Coke aur do packet Maggi”* → the agent asks which Maggi → *“bees rupaye wala”* → items appear on screen. |
 
 ## 6. Troubleshooting
 

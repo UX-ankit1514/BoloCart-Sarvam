@@ -91,6 +91,26 @@ describe("PRD FR-VOICE-03 commands", () => {
     expect(out.result.current_total_paise).toBe(10_000);
   });
 
+  it("'X jo N rupaye … hai' price phrasing (Roman and Devanagari) keeps the product", () => {
+    for (const text of ["1 kilo aata jo 60 rupaye kilo hai", "1 किलो आटा जो 60 रुपया किलो है।"]) {
+      const atta = byProduct(run(empty(), text).state, "atta-loose");
+      expect(atta?.quantityBaseUnits, text).toBe(1000);
+      expect(atta?.override, text).toBeNull(); // 60/kg is the catalog rate
+    }
+    // "jo" no longer hides the product: Maggi is found (then asks which pack, as "ka" is not a variant hint)…
+    const ka = run(empty(), "ek packet Maggi jo 10 rupaye ka hai");
+    expect(ka.state.items[0]?.unresolved?.reason).toBe("MULTIPLE_VARIANTS");
+    // …and "wala" picks the ₹10 pack directly.
+    expect(byProduct(run(empty(), "ek packet Maggi jo 10 rupaye wala hai").state, "maggi-35g")?.quantityBaseUnits).toBe(1);
+  });
+
+  it("one dictated flow with two items adds both (half litre doodh + butter packet)", () => {
+    const out = run(empty(), "half litre doodh, 1 packet butter");
+    expect(byProduct(out.state, "amul-taaza-500ml")?.quantityBaseUnits).toBe(1);
+    expect(byProduct(out.state, "amul-butter-100g")?.quantityBaseUnits).toBe(1);
+    expect(out.state.items).toHaveLength(2);
+  });
+
   it("500 gram chawal add karo", () => {
     const out = run(empty(), "500 gram chawal add karo.");
     expect(byProduct(out.state, "rice-loose")?.quantityBaseUnits).toBe(500);
