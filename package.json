@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "BoloCart — voice-first billing and inventory for Indian kirana stores. Speak. Bill. Manage.",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "engines": {
     "node": ">=22"
   },

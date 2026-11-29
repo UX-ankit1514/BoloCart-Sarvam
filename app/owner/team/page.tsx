@@ -116,7 +116,7 @@ export default function TeamPage() {
               <Button variant="outline" size="md" icon={<Copy className="size-4" aria-hidden />} onClick={() => void copy()}>
                 Copy code
               </Button>
-              <p className="text-caption text-muted">Expires in {hoursLeft} h · single use · helper role only</p>
+              <p className="text-caption text-muted">Expires in {hoursLeft > 48 ? `${Math.round(hoursLeft / 24)} days` : `${hoursLeft} h`} · single use · helper role only</p>
               <div className="flex gap-2">
                 <Button variant="ghost" size="sm" icon={<RefreshCw className="size-4" aria-hidden />} loading={busy} onClick={() => void generate()}>
                   Generate new code

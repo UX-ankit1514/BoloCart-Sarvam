@@ -84,15 +84,25 @@ describe("voice tool callbacks", () => {
     expect(res.body.current_total_paise).toBe(10_000);
   });
 
-  it("applies a duplicate callback only once", async () => {
-    const dup = await call<{ status: string }>(tool, {
+  it("accepts the agent's quote-free command through the same parser", async () => {
+    const res = await call<{ status: string; current_total_paise: number }>(tool, {
       params: { tool: "apply_order_actions" },
       headers: { authorization: `Bearer ${SECRET}` },
-      body: { session_token: sessionToken, actions, heard_text: "aadha kilo chawal" },
+      body: { session_token: sessionToken, command: "ek Diet Coke", heard_text: "ek diet coke" },
     });
+    expect(res.status).toBe(200);
+    expect(res.body.current_total_paise).toBe(15_000);
+  });
+
+  it("applies a duplicate callback only once", async () => {
+    const body = { session_token: sessionToken, actions, heard_text: "aadha kilo chawal" };
+    const first = await call<{ status: string }>(tool, { params: { tool: "apply_order_actions" }, headers: { authorization: `Bearer ${SECRET}` }, body });
+    expect(first.status).toBe(200);
+    const dup = await call<{ status: string }>(tool, { params: { tool: "apply_order_actions" }, headers: { authorization: `Bearer ${SECRET}` }, body });
     expect(dup.body.status).toBe("duplicate_ignored");
     const order = await adminDb().doc(`stores/${s.storeId}/orders/${orderId}`).get();
-    expect((order.get("items") as { quantityBaseUnits: number }[])[0].quantityBaseUnits).toBe(500);
+    const items = order.get("items") as { productId: string; quantityBaseUnits: number }[];
+    expect(items.find((l) => l.productId === "rice-loose")?.quantityBaseUnits).toBe(1000); // two applied calls, the duplicate ignored
   });
 
   it("rejects invalid AI output and never lets voice approve prices", async () => {

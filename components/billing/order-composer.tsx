@@ -443,7 +443,7 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
                   : !view.synced
                     ? "Saved on this device"
                     : unresolvedCount
-                      ? `${unresolvedCount} item${unresolvedCount > 1 ? "s" : ""} need attention`
+                      ? `${unresolvedCount} ${unresolvedCount > 1 ? "items need" : "item needs"} attention`
                       : pendingProposals
                         ? "Price proposal needs owner approval"
                         : "Catalog prices · owner confirms the bill"}

@@ -1,158 +1,311 @@
-# BoloCart
+# BoloCart — Speak. Bill. Manage.
 
-A voice-first web app that helps local kirana stores turn spoken grocery lists into bills. A helper speaks the order into their phone, reviews the items, and sends the draft to the shop owner. The owner checks the order, finalizes the bill, and can share it on WhatsApp. Stock updates when the bill is finalized.
+**Voice-first billing and inventory for Indian kirana stores.** A helper speaks a customer's order into their phone, sends a structured draft to the owner, and the owner verifies and finalizes it. One tap saves an accurate digital receipt and deducts inventory atomically. The app works on two ordinary smartphones, with no special billing hardware.
 
-**Project** · Wispr × Scaler Hackathon  
-**Status** · MVP specification. The project repository and a running build were unavailable when this README was prepared. Setup commands, file paths, and tests below describe the intended implementation.
+Project: Wispr × Scaler Hackathon, Round 2 · Status: **functional MVP** (see [what is implemented](#implemented-vs-planned) and [known limitations](docs/limitations.md))
 
-## Why BoloCart
+```bash
+git clone <this-repo> bolocart && cd bolocart
+docker compose up          # demo mode, no .env and no paid credentials needed
+# open http://localhost:3000 and tap “Use Owner · Ramesh” or “Use Helper · Rahul”
+```
 
-During a rush, the helper may call out items while the owner is serving another customer. The owner has to remember the list, check quantities and prices, and work out the total. BoloCart gives each order its own editable cart and lets the owner pick it up from a queue when they are ready. Both roles use the same mobile-first web app on their own phones.
+---
 
-## What each person can do
+## Contents
 
-| Person | Workflow |
+[Problem](#problem) · [Users](#who-it-is-for) · [Screenshots](#screenshots) · [Features](#core-features) · [Quick start](#quick-start-docker) · [Demo mode](#demo-mode-what-is-real) · [Architecture](#technical-architecture) · [Tech stack](#technology-stack) · [Live mode](#live-mode-configuration) · [Environment variables](#environment-variables) · [Firebase setup](#firebase-setup) · [Bolna setup](#bolna-voice-agent-setup) · [Testing](#testing) · [API](#api-summary) · [Security](#security-considerations) · [Limitations](#known-limitations) · [Submission links](#submission-links)
+
+## Problem
+
+In a busy kirana store, a helper collects the customer's items and then **repeats the list aloud** to the owner. The owner remembers prices, does the arithmetic, and writes or calculates the bill. Inventory is updated separately, or not at all. This means repeated communication, mental math, billing mistakes and stock records nobody trusts.
+
+> How might we help kirana owners and helpers turn everyday verbal orders into accurate digital bills and synchronized inventory, without new hardware or complicated software?
+
+Voice comes first because the workflow is already verbal. BoloCart turns the helper's spoken list into a structured cart instead of making them learn data entry. Voice-first does not mean voice-only: every step also works by touch.
+
+## Who it is for
+
+| Person | What they do in BoloCart |
 | --- | --- |
-| **Helper / receiver** | Join the store, start an order, tap the mic, dictate the list, check the transcript and cart, fix items or quantities, and tap **Send to Owner**. Enter items manually if voice is unavailable. |
-| **Shop owner** | Set up the store, manage helper access, maintain the catalog and stock, review incoming orders, correct items or prices, finalize or cancel orders, view sales, and share finalized bills through WhatsApp. |
-| **Owner working alone** | Create a voice or manual draft and take it directly through review and billing from the owner view. |
+| **Store owner** (e.g. Ramesh) | Creates the store, invites helpers, maintains the catalog and stock, reviews incoming orders, approves price changes, finalizes bills, shares receipts, sees today's sales. |
+| **Store helper** (e.g. Rahul) | Joins with an invitation code, speaks or types the customer's order, fixes items, and taps **Send to owner**. Sees live status of their orders. Never sees revenue or stock. |
+| **Owner working alone** | Uses **New voice bill** to create, review and finalize an order without any helper. |
+| **Customer** | Needs no app or account. Can receive the receipt on WhatsApp or as a print/PDF. |
 
-### An order from start to finish
+## Screenshots
 
-1. The helper starts a new draft and says, “Ek kilo atta, do packet 70 gram wali Maggi, aur ek Diet Coke. Atta aadha kilo kar do.”
-2. The app prepares a cart with **500 g atta**, **two 70 g packs of Maggi**, and **one Diet Coke** if there is a single matching variant. Any unresolved item stays marked for review.
-3. The helper checks the cart and taps **Send to Owner**. The order appears as **Pending review** on the owner’s phone.
-4. The owner checks the items, stock, and final price, then taps **Finalize Bill**. The app saves the bill and deducts stock together.
-5. The owner can share the saved bill on WhatsApp from the phone and find it again in sales history.
+Mobile screens at 390 × 844, taken from the running Docker demo by `tests/e2e/screens.spec.ts`.
 
-The MVP focuses on the in-store handoff, inventory updates, and a shareable bill. Online payments, delivery, customer accounts, automated WhatsApp messaging, and statutory e-invoicing are outside this specification. Validate Hindi and Hinglish on the demo device first. Broader language coverage depends on testing with local speakers and store catalogs.
+| Helper: new order | Helper: clarification | Owner: home | Owner: bill review |
+| --- | --- | --- | --- |
+| ![](docs/screenshots/02-helper-new-order.png) | ![](docs/screenshots/03-helper-clarification.png) | ![](docs/screenshots/05-owner-home.png) | ![](docs/screenshots/06-owner-review.png) |
+| **Receipt** | **Inventory** | **Receive stock (voice)** | **Team & invite code** |
+| ![](docs/screenshots/07-receipt.png) | ![](docs/screenshots/08-inventory.png) | ![](docs/screenshots/10-receive-stock.png) | ![](docs/screenshots/11-team.png) |
 
-## How the app works
+The layout of owner home and team follows the product owner's wireframes. The visual language is the light “Open Air” design system in [DESIGN.md](DESIGN.md).
 
-| Step | Component | Responsibility |
+## Core features
+
+| Area | What works today |
+| --- | --- |
+| **Voice ordering** | Mic button with live state (ready, connecting, listening, processing, clarify, error). It runs in one of two real modes. **Live AI:** the Bolna Web Call SDK with Sarvam STT/TTS and an LLM calling authorized backend tools. **Demo voice:** browser speech recognition (Hinglish `en-IN` / Hindi `hi-IN`) feeding a server-side rule-based Hinglish parser. A typed-command box works everywhere, including with Wispr Flow dictation. |
+| **Understanding Hinglish** | Products, aliases (`aata`/`atta`/`आटा`), quantities (`aadha kilo`, `ek paav`, `dedh`, `do sau`), units, pack sizes (`70 gram wali Maggi`), spoken prices (`220 rupaye kilo`), corrections (`Nahi, do Maggi nahi, ek Maggi`, `Atta aadha kilo kar do`), removal (`chawal hata do`), `ek aur Kurkure`, undo and `total kitna hua`. Everything resolves only against the store catalog, so the app never invents a product. |
+| **Clarification** | Ambiguous items (Maggi 35 g vs 70 g, Kurkure ₹10/₹20, Pepsi 500/750 ml, dal variants) stay in the draft with tap-to-choose chips. You can also say `20 rupaye wala`. Unknown items are kept for review and block billing. |
+| **Safety checks** | Unusual quantities such as `Dal 200 kg` are kept exactly as spoken and flagged for confirmation. Pack size is kept separate from count: “two 500 ml bottles” is 2 × the 500 ml SKU. |
+| **Helper → owner sync** | Each customer gets their own order ID and number. **Send to owner** is idempotent (a stable submission ID). The owner's queue updates in real time through Firestore listeners, with no refresh needed (measured at 4–8 ms after the acknowledged send in local E2E runs). |
+| **Owner review** | Server-computed quote: catalog price, stale-price detection, stock availability and shortage, approve or reject helper price proposals, set a bill-only rate, edit or add items, discount, payment method and status (recorded only), and return to the helper with a note or cancel. **Confirm & generate bill** stays disabled until every blocking issue is resolved. |
+| **Finalization** | One Firestore transaction re-checks membership, state, revision, price versions, approvals and stock, then writes the invoice snapshot, stock decrements, ledger movements, order status, idempotency record and audit entry. A double tap or retry returns the same bill, and stock is deducted once. |
+| **Receipts** | Immutable snapshot with a sequential number (`BC-000123`). Print or save as PDF, WhatsApp click-to-chat (the phone number is optional, confirmed first and never stored), copy text, and native share. You can reopen any bill and share it again. |
+| **Inventory** | Catalog CRUD with aliases, variants, pack sizes and per-product tax mode. Opening stock is recorded as a ledger movement. Voice or manual **receive stock** with owner confirmation (idempotent). Adjustments for damage, wastage, missing stock, returns and corrections can never go negative. Low-stock and out-of-stock indicators, plus a per-product movement history. |
+| **Bills** | History by date with search, a daily sales total, and **void** with a reversal record that restocks only the goods actually returned. |
+| **Team** | 6-character single-use invitation codes that expire after 24 h, can be revoked, and are hash-stored and rate-limited. Atomic join. **Remove access** takes effect on the next request: listeners stop, local data is cleared, and active voice sessions are revoked. |
+| **Offline** | Drafts persist in IndexedDB per user and store. Offline edits apply locally with the same engine and catalog cache, then sync on reconnect with stable action IDs. A pending send keeps its original submission ID and retries automatically. *Saved on this device*, *Waiting to sync* and *Sent* are shown as separate states. |
+
+## Quick start (Docker)
+
+**Requirements:** Docker with Compose v2.24 or newer. No Node.js, Java or Firebase account is needed.
+
+```bash
+docker compose up            # first build takes a few minutes; later starts take about 30 s
+```
+
+| Service | URL | Notes |
 | --- | --- | --- |
-| Sign in and select a store | Firebase Auth and store membership | Identify the user and enforce the owner or helper role for that store. |
-| Capture speech | In-app mic and Bolna Web Call SDK | Start a browser voice session using a short-lived session minted by the backend. |
-| Turn speech into cart items | Bolna agent, with Sarvam preferred for speech recognition | Produce a transcript, extract items, quantities, units, pack sizes, and corrections, and support short spoken clarifications where configured. |
-| Validate the cart | Application backend | Validate structured output, match store products, flag ambiguity, calculate prices from the catalog, and update the current draft. |
-| Hand off the order | Application backend and Firestore | Send the reviewed draft only on an explicit click. Keep pending orders visible in the owner’s queue. |
-| Finalize the bill | Application backend and a Firestore transaction | Recheck permissions, prices, stock, and order state. Save one bill, record stock movements, and mark the order finalized as one operation. |
+| BoloCart app | http://localhost:3000 | `/api/health` reports `status: ok` once the demo seed is ready |
+| Firestore emulator | `localhost:8080` | The browser connects directly, so the port must be reachable |
+| Auth emulator | `localhost:9099` | Same as above |
+| Emulator UI | http://localhost:4000 | Inspect the demo data |
 
-**Voice provider decision.** Bolna is the planned in-app voice integration. Choose its exact speech, language-model, and voice settings during the Android pilot. If the team chooses a one-way tap-and-review flow, direct Sarvam speech-to-text with Claude API parsing is an alternative from the feasibility review. Wispr Flow can supply text through the draft input when available. In each flow, the app checks the cart and a person approves the handoff and bill.
+If a port is already taken, override it without a `.env` file, for example `APP_PORT=3200 docker compose up`. The variables `AUTH_EMULATOR_PUBLIC_PORT`, `FIRESTORE_EMULATOR_PUBLIC_PORT` and `EMULATOR_UI_PORT` work the same way. Demo data persists in the `emulator-data` volume across restarts, and the seed never duplicates records. To reset everything, run `docker compose down -v`.
 
-The voice agent’s authenticated callback is scoped to a single draft and can propose line changes. The backend resolves products using store aliases such as `aata` and `atta`, and distinguishes the quantity purchased from the size of one pack. A language model’s output passes through the same validation as manual edits. [Bolna integration feasibility report](https://chatgpt.com/library?file_id=libfile_41cf2768fbac8191aae996b75f579c9d&account_id=personal) · [Bolna Web Calls](https://www.bolna.ai/web-calls)
+### Demo accounts (synthetic, emulator only)
 
-### Orders and data
+Password for all of them: **`demo1234`**. The login screen has one-tap buttons for each account.
 
-Orders normally move from **Draft → Pending review → Finalized**. A draft or pending order can be cancelled before billing. A cancelled order has no bill or stock deduction. A solo owner can go from draft to finalization after reviewing it. **Saved on this device** and **Waiting to sync** describe connectivity, while **Sent** requires a successful server response.
+| Account | Role | Use it to |
+| --- | --- | --- |
+| `owner@bolocart.demo` | Owner (Ramesh) | Review and finalize bills, inventory, team, settings |
+| `helper1@bolocart.demo` | Helper (Rahul) | Create and send orders |
+| `helper2@bolocart.demo` | Helper (Amit) | Second helper, for simultaneous orders |
+| `newhelper@bolocart.demo` | Not a member yet (Priya) | Try **Join with an invitation code** using **`KRN842`** (single use, valid 30 days) |
 
-| Data | What it holds |
+The demo store is “Sharma Kirana Store”. It has 29 synthetic products with illustrative prices (e.g. rice ₹200/kg, toor dal ₹100/kg). Several products are deliberately ambiguous (Maggi 35 g/70 g, Kurkure, Lay's, Pepsi, milk), and three products start below their low-stock threshold.
+
+### Two-phone walkthrough (about 3 minutes)
+
+1. Open the app in two browsers or profiles, or on two phones on the same Wi-Fi via `http://<your-computer-LAN-IP>:3000`. Sign in as **Helper · Rahul** in one and **Owner · Ramesh** in the other.
+2. **Helper:** tap the mic and say *“Aadha kilo chawal, aadha kilo dal, ek Diet Coke aur do packet Maggi”*, or tap **Type a command instead** and paste it. Maggi asks *Which one?*, so tap **70 g** or say *“20 rupaye wala”*. Then try *“Maggi ek kar do”* or *“chawal hata do”*.
+3. **Helper:** tap **Send to owner**. The owner's phone shows the order instantly.
+4. **Owner:** tap **Review bill**, change a quantity, and approve a price if the helper said *“… 220 rupaye kilo”*. Pick Cash/UPI, then tap **Confirm & generate bill**. The receipt appears with **WhatsApp** and **Print / PDF**.
+5. **Owner → Inventory:** rice dropped by exactly 500 g, and the movement history shows the sale. Try **Receive stock** with *“Aaj 50 kilo cheeni, 20 kilo aata aur 30 packet Kurkure aaye hain”*.
+6. **Owner → Team:** generate a code, sign in as `newhelper@…` elsewhere and join, then **Remove access** and watch that session lose access immediately.
+
+> The browser microphone needs a **secure context**. It works on `http://localhost` and on HTTPS. Phones opening the plain-HTTP LAN URL get everything except the mic; they can use the typed-command box. For mic on a phone, put the app behind HTTPS (a deploy or a tunnel such as `cloudflared tunnel --url http://localhost:3000`).
+
+## Demo mode: what is real
+
+| Real in demo mode | Simulated or substituted (and labeled in the UI) |
 | --- | --- |
-| Store and members | Store profile, Firebase user IDs, owner/helper roles, and active or revoked access. |
-| Product catalog | Store-specific SKU or product variant, aliases, supported sell units, pack size, current price, and available stock. |
-| Draft and order | Unique order ID, store, creator, status, timestamps, and quantity, unit, and product for each line. Unresolved lines record a review reason. |
-| Finalized bill and stock movements | Order reference, bill number, confirmed line prices and totals, and the stock change for each product. |
-| Local draft | Editable cart and pending send ID on the current device until the app can sync. |
+| Email/password sign-in (Auth emulator), roles and server-side authorization | Firebase runs as **local emulators** (`demo-bolocart`), not a cloud project |
+| Real-time owner–helper sync, offline queue and idempotent send | Data is **synthetic** (store, people, catalog, prices) |
+| Server-side billing math, the atomic finalize transaction, stock deduction, ledger, low stock and void/restock | **Voice:** without Bolna credentials, the mic uses the browser's speech recognition and a **rule-based parser (no AI)**. Chrome sends that audio to its own speech service. The badge reads “Demo voice”. |
+| Receipts, print/PDF and WhatsApp click-to-chat links | **Payments are only recorded** (no money moves). Receipts are retail receipts, **not GST invoices**. WhatsApp opens a prefilled chat; nothing is sent automatically. |
 
-Every request checks current store membership. Helpers can edit their own drafts and hand them off. Owners can review orders, approve price changes, manage stock, and revoke helper access. Use Firestore Security Rules for browser access and enforce the same permissions in server handlers, including when a helper reconnects with a queued send. Keep provider keys server-side. The proposed default is to save the cart and bill and omit raw audio from BoloCart’s own storage. Confirm provider-side audio and transcript retention before a store pilot.
+A **Demo mode** chip on every screen opens this same explanation. Live mode never falls back to demo mode silently: with invalid configuration, `/api/health` returns 503 and the app shows a configuration error.
 
-For billing, store INR amounts in paise and normalize measured quantities to a consistent stock unit, such as grams or millilitres. Sell packaged goods by pack count. If the price or stock changes during review, show the new value and ask the owner to confirm. Use an order-based retry key for finalization and a stable send ID for handoff. A retry should return the existing result when an earlier request already succeeded. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+## Technical architecture
 
-## Edge cases to verify
-
-| Situation | Expected result |
-| --- | --- |
-| Two helpers take orders at once | Each gets its own draft and order ID. Both orders reach the owner queue with their own items. |
-| The owner is busy | Orders remain in **Pending review** and are available after the owner refreshes or reconnects. |
-| A helper enters an incorrect price | Show the catalog price and require the owner’s approval for a change before finalizing. |
-| The helper taps send twice, or the network drops after saving | Reuse the same send ID. The owner receives one order. |
-| A customer cancels before the bill is finalized | Mark the order **Cancelled** and leave inventory unchanged. |
-| A helper’s access is revoked | Reject new sessions and server writes immediately after revocation, including queued writes when the helper reconnects. |
-| The owner is working alone | The owner can create, edit, and finalize an order without a helper account. |
-| Connectivity drops | Keep the draft on the device. Let the user edit it or use manual entry. Retry the send on reconnect with the original ID and show **Sent** after server confirmation. |
-| “Maggi 0.5 kg” or “two 70 g Maggi packs” | Ask for a variant when a 500 g match is unclear. For two 70 g packs, record two units of the 70 g SKU. |
-| “One kilo atta … actually half a kilo” | Update the same line to 500 g. Show ambiguous references for review. |
-| “Dal 200 kg” | Preserve the spoken quantity, flag the outlier and prompt the user to confirm or correct the unit and dal variant. |
-| The mic is denied, speech is clipped, or the provider times out | Keep existing lines, show an actionable retry, and allow manual entry. |
-| Two orders would consume the same remaining stock | Commit the first valid bill. Flag the shortage on the other order and let the owner revise it. |
-| Finalize is double-tapped or WhatsApp sharing fails | Keep a single saved bill and stock deduction. Let the owner reopen that bill and retry sharing. |
-
-## Developer setup
-
-### Stack
-
-| Layer | MVP choice |
-| --- | --- |
-| Interface | One mobile-first web app with owner and helper views. Next.js App Router, React, and TypeScript are the proposed implementation defaults. |
-| Backend | Proposed Node.js server routes in the same app, with Firebase Admin for authorized database operations. |
-| Identity and database | Firebase Auth and Cloud Firestore, with store-scoped access and an owner queue. |
-| Voice | Bolna Web Call SDK and an agent configured for the demo catalog. Sarvam is the preferred speech recognition provider for the pilot. |
-| Packaging and hosting | Docker Compose for the reproducible demo setup. Use an HTTPS host for phone testing. The deployment provider is open. |
-
-### Run locally after the repository is scaffolded
-
-1. Install Git and the Node.js version pinned by the repository. Install Docker with Compose for the container workflow.
-2. Create a development Firebase project and web app. Enable the chosen sign-in method, create Firestore, and apply the project’s rules and indexes. Use test owner and helper accounts that belong to the same store.
-3. Create a Bolna agent, configure speech and any draft-update callbacks, and get the API key and agent ID. Seed a demo catalog with atta, dal, Diet Coke, and distinct Maggi variants. Use a reachable HTTPS endpoint for any provider-to-backend callback.
-4. From the repository root, copy the environment template and run the development server once the files and scripts exist.
-
-```bash
-cp .env.example .env.local
-npm ci
-npm run dev
+```mermaid
+flowchart LR
+  subgraph Phones["Owner & helper phones (one mobile-first web app)"]
+    UI["Next.js React UI<br/>IndexedDB drafts · Firestore listeners"]
+  end
+  UI -- "ID token · JSON API" --> API["Next.js route handlers<br/>auth · zod · rate limits"]
+  API --> DOM["Pure domain engine<br/>parser · catalog match · units · pricing · state machine"]
+  API -- "Admin SDK transactions" --> FS[("Cloud Firestore<br/>or emulator")]
+  UI -- "read-only listeners (security rules)" --> FS
+  UI -- "sign-in" --> AUTH["Firebase Auth<br/>or emulator"]
+  API -- "verify ID token" --> AUTH
+  UI -. "live voice (WebRTC)" .-> BOLNA["Bolna agent<br/>Sarvam STT/TTS + LLM"]
+  API -- "mint short-lived session" --> BOLNA
+  BOLNA -- "tool calls: Bearer secret + session token" --> API
 ```
 
-Open `http://localhost:3000` on your development machine. For a two-phone demo, open the same HTTPS deployment on both phones and grant microphone access on the helper’s device.
+- **All writes go through the server.** Firestore security rules deny every client write. The browser only reads what the rules allow: owners read their store, and helpers read only their own orders. Every API request verifies the Firebase ID token and re-reads the **current** membership, so revocation is immediate.
+- **One engine for every input.** Manual taps, demo voice and the live Bolna agent all produce the same `OrderAction` schema. That schema passes zod validation and then the pure engine in `lib/domain` (catalog matching, unit normalization, pricing, overrides, undo). AI output is treated as an untrusted proposal: voice can edit the current draft, but it can never send, approve prices or finalize.
+- **Money and quantity** are integers: paise, grams, millilitres and sellable units. The line amount is `round_half_up(qty × rate / unitsPerSellUnit)` computed with BigInt.
+- **Finalization** is a single transaction with idempotency keys. Invoices are immutable snapshots, and later price changes never alter past bills.
 
-Once the repository contains a Dockerfile and Compose configuration, run the container workflow from its root.
-
-```bash
-cp .env.example .env.local
-docker compose up --build
-```
-
-Configure Compose to pass the environment variables to the app. With Next.js, supply the public Firebase web configuration at build time when building the Docker image. Keep private values in the server runtime environment. Check the repository’s Compose port mapping for its local URL. [Next.js environment variables](https://nextjs.org/docs/app/guides/environment-variables)
-
-### Environment template
-
-These names are proposed for `.env.example`. Use empty values in the committed template.
-
-| Variables | Purpose |
-| --- | --- |
-| `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` | Firebase web app configuration, visible to the browser. |
-| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Server credentials when using an explicit service account. Managed environments can use Application Default Credentials where configured. |
-| `BOLNA_API_KEY`, `BOLNA_AGENT_ID` | Server-side Bolna configuration for issuing browser sessions. |
-| `BOLNA_CALLBACK_SECRET` | App-owned secret for authenticated draft callbacks, if that callback route is enabled. |
-| `SARVAM_API_KEY`, `ANTHROPIC_API_KEY` | Needed only by the optional direct Sarvam and Claude API implementation. |
-
-### Proposed repository layout
+The full design is in [ARCHITECTURE.md](ARCHITECTURE.md), and the voice integration in [docs/voice-agent.md](docs/voice-agent.md).
 
 ```text
-app/                      Owner and helper views, plus server API routes
-lib/                      Auth, catalog matching, voice, billing, and inventory logic
-firebase.json             Firebase project tooling configuration
-firestore.rules           Store and role access rules
-firestore.indexes.json    Database indexes used by app queries
-docs/                     PRD, architecture, database notes, and demo instructions
-.env.example              Environment variable names with empty values
-Dockerfile
-compose.yaml
-README.md
+app/                 pages (owner/*, helper/*, login, register, onboarding, join) + app/api/** route handlers
+components/          UI primitives (DESIGN.md tokens), shell/dock, billing, voice, owner widgets
+lib/domain/          pure TypeScript: types, money, units, pricing, text, catalog-match, order-actions,
+                     order-state, voice-parser, demo-catalog   (unit-tested)
+lib/server/          config/mode validation, firebase-admin, auth, http wrapper, rate limit,
+                     services/{stores,team,orders,inventory,voice,common}, demo/seed
+lib/client/          firebase web init, api client, IndexedDB store, hooks, catalog cache
+lib/validation/      zod schemas for every request and action
+config/              sanitized Bolna agent template
+scripts/             bolna-sync-agent.ts (create the agent in your Bolna account)
+docker/              Firebase emulator image + entrypoint
+tests/               unit · integration · security (API + rules + voice tools) · e2e (Playwright)
+firestore.rules, firestore.indexes.json, firebase.json, Dockerfile, docker-compose*.yml, .env.example
 ```
 
-## Test and demo
+## Technology stack
 
-- **Core demo** · Open the helper and owner views on two phones. Dictate three items and correct one quantity. Review the draft, tap **Send to Owner**, and confirm exactly one order appears. Finalize it, verify the sales entry and stock change, and open the WhatsApp share action.
-- **Recovery demo** · Turn off the helper’s network before sending. Verify the draft remains, reconnect, and confirm the order appears once. Cancel another order before billing and check that stock stays the same.
-- **Voice pilot** · Run the same 20 orders with two speakers on the demo Android phone in quiet and noisy conditions. Track exact orders, correct line items, manual edits, and median and 95th-percentile delay from stopping speech to seeing the draft. Verify that unclear items and extreme quantities are flagged.
-- **Developer checks** · Run the repository’s lint, type, test, and production build scripts once defined. Cover catalog matching, role permissions, repeat sends, and concurrent finalization. Test mobile microphone permission and WhatsApp handoff on the actual demo devices.
+| Layer | Choice (pinned in `package.json` / lockfile) |
+| --- | --- |
+| App | Next.js 16.4 (App Router, standalone output, `proxy.ts` security headers), React 19.3, TypeScript 5 |
+| Styling | Tailwind CSS 4.3 with the DESIGN.md tokens, Inter (self-hosted via `@fontsource-variable/inter`), Lucide icons |
+| Auth & data | Firebase Authentication (email/password) and Cloud Firestore. Firebase JS SDK 13 on the client, Firebase Admin 14 on the server |
+| Validation | zod 4 |
+| Voice (live) | `@bolna/web-call` 3.0.1 (lazy-loaded) → Bolna agent with Sarvam `saaras:v4` STT, an LLM (template: Gemini 2.5 Flash) and Sarvam `bulbul:v4-flash` TTS |
+| Voice (demo) | Web Speech API plus BoloCart's deterministic Hinglish/Hindi parser |
+| Local storage | IndexedDB (a small hand-written wrapper) |
+| Tests | Vitest 5, `@firebase/rules-unit-testing`, Playwright 1.65, Firebase Emulator Suite (`firebase-tools` 15.37 via `npx`) |
+| Containers | Docker multi-stage, non-root app image; emulator image with Node 22 + Java 21 + `firebase-tools` 15.37 |
+| Dev tooling | Claude Code for implementation; Wispr Flow for voice-driven prompting and requirements |
 
-## Hackathon handoff
+## Live mode configuration
 
-Prepare the repository link, the README and PRD, a working demo URL or reproducible Compose setup, and a short walkthrough showing both roles. Include demo sign-in instructions and the sample catalog. Check the current round brief for required formats and show the exact role of Wispr Flow or Bolna in the submitted demo.
+Live mode uses a real Firebase project and, optionally, a real Bolna agent.
 
-## Contributing and license
+```bash
+cp .env.example .env          # set APP_MODE=live and fill in the values below
+docker compose -f docker-compose.live.yml up --build
+```
 
-Use an isolated development Firebase project and a sample catalog when changing the ordering or billing flow. In a pull request, describe the change and how you verified it on the helper and owner screens. Include new variable names in `.env.example` and keep live keys and customer data out of the repository.
+At startup the configuration is validated. Missing or contradictory values make `/api/health` return `config_error` with the exact variable names. Without Docker, run `npm ci && npm run build && npm start` with the same environment.
 
-License has yet to be selected. See the project PRD for product scope and the architecture and database docs when they are added for implementation details.
+### Environment variables
+
+All values are read **at runtime**; nothing is baked into the image. `.env.example` documents every variable.
+
+| Variable | Needed for | Purpose |
+| --- | --- | --- |
+| `APP_MODE` | all | `demo` (default) or `live` |
+| `APP_PORT`, `AUTH_EMULATOR_PUBLIC_PORT`, `FIRESTORE_EMULATOR_PUBLIC_PORT`, `EMULATOR_UI_PORT` | Docker | Host ports (defaults 3000 / 9099 / 8080 / 4000) |
+| `EMULATOR_PUBLIC_HOST` | demo, optional | Host the *browser* uses for the emulators (defaults to the page's hostname) |
+| `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` | demo | Server-side emulator addresses (set by Compose; default `127.0.0.1:8080` / `:9099`) |
+| `DEMO_SEED` | demo, optional | `off` disables the demo seed |
+| `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID` | live | Firebase web config (public by design, served at runtime) |
+| `FIREBASE_PROJECT_ID` | live | Admin project ID |
+| `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | live, optional | Service account (server only). Leave both empty to use Application Default Credentials |
+| `VOICE_PROVIDER` | optional | `auto` (Bolna if fully configured, else demo voice), `browser` or `bolna` (startup fails if Bolna is incomplete) |
+| `BOLNA_API_KEY`, `BOLNA_AGENT_ID` | live voice | Server-side key and agent for minting web-call sessions |
+| `BOLNA_TOOL_AUTH_SECRET` | live voice | App-generated secret of 24+ characters, sent by Bolna as `Authorization: Bearer …` on tool calls |
+| `BOLNA_CALLBACK_BASE_URL` | live voice | Public HTTPS base URL Bolna calls (deploy or tunnel); used by `npm run bolna:sync-agent` |
+| `BOLNA_API_BASE_URL` | optional | Defaults to `https://api.bolna.ai` |
+| `VOICE_MAX_SESSION_SECONDS`, `VOICE_IDLE_TIMEOUT_SECONDS`, `VOICE_DAILY_SESSION_LIMIT` | optional | Cost controls (defaults 90 s, 20 s, 100 sessions per store per day) |
+
+The direct Sarvam/Claude/Gemini keys listed as optional in the PRD are **not used** by this implementation, because all AI runs inside the Bolna agent. They are therefore intentionally left out.
+
+### Firebase setup
+
+1. Create a Firebase project and a **Web app**. Copy its config into the `NEXT_PUBLIC_FIREBASE_*` variables.
+2. **Authentication → Sign-in method:** enable **Email/Password**. Under **Settings → Authorized domains**, add your app's domain.
+3. **Firestore:** create the database (a region near India, e.g. `asia-south1`).
+4. Deploy the rules and indexes from this repo: `npx firebase-tools@15.37.0 deploy --only firestore:rules,firestore:indexes --project <id>`.
+5. Server credentials: **Project settings → Service accounts → Generate new private key**. Put `client_email` and `private_key` in `.env` (keep `\n` escapes, wrap in quotes), **or** run on a platform with Application Default Credentials. Never commit the JSON key.
+6. Start in live mode, register the owner account, and create the store (optionally with the sample catalog).
+
+### Bolna voice agent setup
+
+Summary below; the full guide with troubleshooting is in [docs/voice-agent.md](docs/voice-agent.md).
+
+1. Get a Bolna API key at [platform.bolna.ai](https://platform.bolna.ai). Browser **web calls** are a beta feature, so ask Bolna to enable them on your account.
+2. Expose the app over **public HTTPS** (deploy, or `cloudflared tunnel --url http://localhost:3000`) and set `BOLNA_CALLBACK_BASE_URL` to that URL.
+3. Generate the tool secret: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` → `BOLNA_TOOL_AUTH_SECRET`.
+4. Create the agent from the sanitized template `config/bolna-agent.template.json`. Run `npm run bolna:sync-agent -- --dry-run` to inspect the payload, then `npm run bolna:sync-agent`. The script prints the new `agent_id`; put it in `BOLNA_AGENT_ID`.
+5. Restart. The voice chip changes from “Demo voice” to “Live AI voice (Bolna)”.
+
+**How the provider callback is secured.** When the mic is tapped, the server mints a Bolna web-call session and a 256-bit, single-user **session token** bound to that user, store and draft, with an expiry. The server builds the `user_data` itself (client values are ignored). The agent prompt passes `{{session_token}}` into every tool call. `POST /api/voice/tools/<tool>` requires **both** the shared Bearer secret **and** a valid, unexpired, unrevoked session token. It re-checks the user's membership, binds tools to the session mode, de-duplicates identical callbacks within 3 s, and validates the payload with zod before it reaches the domain engine.
+
+## Testing
+
+All of these were run during development; results are listed in the final section of [ARCHITECTURE.md](ARCHITECTURE.md#verification-status).
+
+```bash
+npm ci
+npm run lint && npm run typecheck
+npm test                      # unit: pricing (PRD §32.3), units, catalog matching, parser + engine (PRD §12 / README utterances)
+npm run test:integration      # starts Firebase emulators (needs Java 21) → integration + security suites
+npx playwright install chromium
+E2E_BASE_URL=http://localhost:3000 npm run test:e2e   # against a running stack (docker compose up)
+```
+
+| Suite | Covers |
+| --- | --- |
+| `tests/unit` | ₹ calculations incl. PRD §32.3 table, rounding, tax inclusive/exclusive, discount bounds, overrides, unit normalization; parsing of every PRD/README voice example (Hindi Devanagari too), clarification, corrections, undo, permissions in the engine |
+| `tests/integration` | Draft/submitted orders don't touch stock; finalize deducts exactly; duplicate and concurrent finalize → one invoice; two orders racing for the last stock → one succeeds, stock never negative; stale revision, stale price, pending override, unresolved items and unusual quantity all block billing; cancel leaves stock unchanged; void restocks only returned goods; stock receipt and adjustment idempotency |
+| `tests/security` | Missing or invalid tokens, users without a store, helper → owner-only endpoints, cross-store isolation (looks like not found), invitation reuse/expiry/guessing, revocation of queued writes, Bolna tool auth (secret, session, expiry, duplicate callbacks, invalid AI output, mode binding); **Firestore rules** with the Emulator Suite |
+| `tests/e2e` | PRD §32.5 two-device flow (helper voice order → live owner queue → owner edit → finalize → helper sees *Finalized* → exact stock deduction) and a screen tour |
+
+## API summary
+
+All routes are JSON under `/api`. They require `Authorization: Bearer <Firebase ID token>` except `health`, `config` and Bolna's tool callbacks. The store is always derived from the caller's membership, never from the request.
+
+| Route | Who | Purpose |
+| --- | --- | --- |
+| `GET /api/health`, `GET /api/config` | public | Readiness (mode, seed, config errors), public runtime config |
+| `GET /api/me`, `PATCH /api/me/profile` | user / member | Identity, membership, store; edit display name |
+| `POST /api/stores`, `PATCH /api/stores`, `GET /api/stores/usage` | user / owner | Create store (+ sample catalog); settings; voice usage today |
+| `POST /api/team/invite`, `…/invite/revoke`, `…/join/preview`, `…/join`, `…/revoke` | owner / user | Invitation codes, atomic join, remove helper |
+| `GET /api/catalog` | member | Helper-safe catalog (no stock or revenue) |
+| `POST /api/products`, `PATCH /api/products/[id]` | owner | Create (opening stock → ledger) / update (price → new price version) |
+| `POST /api/inventory/receipts`, `PATCH …/receipts/[id]`, `POST /api/inventory/receive`, `POST /api/inventory/adjust` | owner | Stock receipts (voice/manual) and adjustments |
+| `POST /api/orders`, `PATCH /api/orders/[id]` | member | Create draft (client ID, idempotent); apply an action batch (`actionId`, `expectedRevision`) |
+| `POST /api/orders/[id]/submit` · `/return` · `/cancel` | creator / owner | Lifecycle (submit is idempotent on `submissionId`) |
+| `GET /api/orders/[id]/review`, `POST /api/orders/[id]/finalize` | owner | Server quote; atomic, idempotent finalization |
+| `POST /api/bills/[id]/void` | owner | Reversal with selective restock |
+| `POST /api/voice/transcript` | member | Demo/typed voice: transcript → parser → validated actions |
+| `POST /api/voice/session`, `POST /api/voice/session/[id]/end` | member | Mint/end a Bolna web-call session bound to a draft |
+| `POST /api/voice/tools/[tool]` | Bolna | Agent tools (Bearer secret + session token) |
+
+Errors use the shape `{ code, message, requestId, fields? }` with stable codes: `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `VALIDATION_FAILED` 422, `REVISION_CONFLICT` / `INVALID_STATE` / `INSUFFICIENT_STOCK` / `STALE_PRICE` / `UNRESOLVED_ITEMS` / `OVERRIDE_PENDING` / `UNUSUAL_QUANTITY` / `IDEMPOTENCY_MISMATCH` 409, `RATE_LIMITED` 429, `VOICE_UNAVAILABLE` / `CONFIG_ERROR` 503.
+
+## Security considerations
+
+- **Authorization:** deny by default. Server-side role, ownership and state checks run on every request. The Admin SDK bypasses rules, so every service authorizes explicitly. Helpers cannot finalize, approve prices, change the catalog or invite, even with direct API calls (tested).
+- **Firestore rules:** no client writes anywhere. Helpers read only their own orders. Invitations, voice sessions and idempotency records are backend-only (tested with the Emulator Suite).
+- **Secrets** stay server-side and are read at runtime. `.env`, keys and service-account files are git- and docker-ignored. Bolna's API key never reaches the browser; the browser gets only a ~120 s single-use web-call session.
+- **Abuse controls:** zod validation and a 64 KB body cap on every request; per-user/IP rate limits; invitation guessing limits; voice daily-session cap, max duration and idle hang-up.
+- **Headers:** CSP, `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy and `Permissions-Policy: microphone=(self)`. CSRF does not apply, because the API uses Bearer tokens, not cookies.
+- **Privacy:** the mic records only during an intentional session. BoloCart stores no audio and keeps only a short “heard” line on the draft for review. Customer phone numbers are never stored. Logs contain request IDs, routes, status codes and timings, never bodies, tokens or receipts.
+- **Audit log:** store creation, invitations, joins and removals, submissions, price-override decisions, finalization, voids, price changes, stock receipts and adjustments.
+
+No MVP should be considered vulnerability-free without independent security testing.
+
+## Implemented vs planned
+
+| Implemented (P0 + most P1) | Planned / not built |
+| --- | --- |
+| Everything in [Core features](#core-features), the demo seed, Docker demo + live compose, rules/indexes, tests | Voice business queries (“aaj ki sale?”), installable PWA, background push notifications |
+| Configurable per-product tax (inclusive/exclusive), discounts, payment recording | GST-compliant invoices, real payments, automated WhatsApp Business delivery |
+| Live Bolna path: session mint, tool endpoints, agent template, sync script | End-to-end live Bolna web call **not run** by the developer (needs account enablement and a public callback URL) |
+
+## Known limitations
+
+See [docs/limitations.md](docs/limitations.md). Key items:
+- The live Bolna path is implemented and covered by tests with Bolna-shaped requests, but a real web call has not been verified end to end.
+- The browser mic needs HTTPS or localhost.
+- Rate limiting is in-memory (single instance).
+- Demo voice is rule-based, not AI.
+
+## Submission links
+
+| Item | Link |
+| --- | --- |
+| Public walkthrough video | _to be added before submission_ |
+| Deployed app | _not deployed_ (the optional deployment is not done yet) |
+| Idea deck | _to be added before submission_ |
+
+**Wispr Flow** was used as the voice interface for development: dictating requirements and prompts to Claude Code, and describing UI changes and bugs. The typed-command box in the app also accepts Wispr Flow dictation on supported devices.
+
+## License
+
+Not selected yet. Choose a license before publishing the repository.

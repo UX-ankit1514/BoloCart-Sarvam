@@ -1,0 +1,40 @@
+// Security headers for every page and API response (PRD §24.8).
+// Computed per request so the same image serves demo (emulators over http) and live mode.
+import { NextResponse } from "next/server";
+
+export function proxy() {
+  const response = NextResponse.next();
+  const demo = (process.env.APP_MODE ?? "demo").toLowerCase() !== "live";
+  const dev = process.env.NODE_ENV !== "production";
+  const connect = demo
+    ? // Emulators are reached on the page's host at their own ports (http/ws).
+      "'self' http: https: ws: wss:"
+    : // Firebase, Google identity endpoints and the Bolna web-call SDK (https/wss).
+      "'self' https: wss:";
+  const csp = [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src ${connect}`,
+    "media-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "frame-src 'self' https://*.firebaseapp.com",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join("; ");
+  response.headers.set("Content-Security-Policy", csp);
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("X-Frame-Options", "DENY");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set("Permissions-Policy", "microphone=(self), camera=(), geolocation=(), payment=()");
+  response.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  return response;
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|icon.svg).*)"],
+};

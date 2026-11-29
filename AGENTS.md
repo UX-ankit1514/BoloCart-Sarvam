@@ -15,9 +15,10 @@ A helper dictates or manually enters a cart, reviews it, and explicitly sends it
 
 | Source | Use and current status |
 | --- | --- |
-| [README.md](https://chatgpt.com/library?file_id=libfile_c5419cb412108191b39d3f3388f7fe00&account_id=personal) | MVP workflow, known edge cases and intended setup. Start with the checked-in copy when a repository is supplied. |
-| [ARCHITECTURE.md](https://chatgpt.com/library?file_id=libfile_4f4eeeb29a448191bdc97fcef88ac28a&account_id=personal) | Design and traceability draft. Firebase Auth and Firestore are documented choices. Bolna is the planned in-app voice path. Verify approval of the proposed framework, routes, schema, host and provider settings before adopting them. |
-| `PRD.md` and database specification | Product scope, acceptance criteria and data contract. The complete PRD and a separate database specification were unavailable at draft time. Find and reconcile both when supplied. |
+| [README.md](README.md) | Setup, demo accounts, features, environment variables, testing and limitations of the implemented MVP. |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Implemented design, data model (§4), flows, security, verification status and edge-case traceability. |
+| [BoloCart.prd](BoloCart.prd) | Product scope and acceptance criteria (the source of truth for behavior). The data contract is in ARCHITECTURE.md §4; there is no separate database spec. |
+| [DESIGN.md](DESIGN.md) · [docs/voice-agent.md](docs/voice-agent.md) · [docs/limitations.md](docs/limitations.md) | Design tokens; Bolna/demo voice integration; known limitations and unverified paths. |
 | [Bolna feasibility report](https://chatgpt.com/library?file_id=libfile_41cf2768fbac8191aae996b75f579c9d&account_id=personal) | Voice provider options and Android pilot. Treat proposals and example costs as research. Verify live capability and billing in the approved sandbox. |
 
 ## 3. Instruction priorities and tool compatibility
@@ -110,16 +111,24 @@ Keep this root file as the shared manual for Codex, Cursor and Claude Code. Veri
 
 ## 19. Verified setup and project commands
 
-At draft time, the workspace contained project documents and a walkthrough, with no application repository, package manifest, CI workflow, lockfile or Compose configuration. **No project commands were verified.** The README lists intended examples. They become executable project instructions after verification against the repository.
+The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). These commands were run and verified on 29 Nov 2026. There is no CI workflow yet.
 
-| Task | Verify from the repository |
+| Task | Command |
 | --- | --- |
-| Install and local setup | Package manifest, lockfile, runtime pin and environment template. |
-| Local dev and production build | Checked-in scripts, README and CI. |
-| Lint, format, typecheck and tests | Package scripts, tool configuration and CI. |
-| Docker, Firebase emulators and rules tests | Checked-in Compose and Firebase configuration, scripts and CI. |
+| Install | `npm ci` (Node ≥ 22, npm lockfile) |
+| Demo stack (no `.env` needed) | `docker compose up --build` → http://localhost:3000 (override ports with `APP_PORT=…` etc.) |
+| Local dev against emulators | `npm run dev:demo` (starts Auth and Firestore emulators via `npx firebase-tools@15.37.0`; needs Java 21) |
+| Lint / types | `npm run lint` · `npm run typecheck` |
+| Unit tests | `npm test` |
+| Integration and security tests (emulators) | `npm run test:integration` |
+| E2E (running stack) | `npx playwright install chromium` then `E2E_BASE_URL=http://localhost:3000 npm run test:e2e` |
+| Production build | `npm run build` (Next.js standalone) |
+| Live stack | `docker compose -f docker-compose.live.yml up --build` (requires a filled `.env`) |
+| Bolna agent (writes to your Bolna account; approval required) | `npm run bolna:sync-agent -- --dry-run`, then without `--dry-run` |
 
 **Must** · Use commands and prerequisites that exist in the actual repository. Run the applicable checks in the supported environment. Record exact verified commands in the README and keep this section pointed at that source. If a command is missing or blocked, name it and state the reason.
+
+**Must** · This is Next.js 16 (`proxy.ts` instead of middleware, async route params, Turbopack by default). Read the version-matched guides in `node_modules/next/dist/docs/` before changing framework-level code.
 
 ## 20. Git, version control and deployment
 

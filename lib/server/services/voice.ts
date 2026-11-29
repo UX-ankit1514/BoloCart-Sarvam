@@ -163,6 +163,7 @@ const BILLING_TOOLS = new Set<ToolName>(["apply_order_actions", "get_order_summa
 const toolBodySchema = z
   .object({
     session_token: z.string().min(20).max(200),
+    command: z.string().max(600).optional(),
     actions: z.union([z.string().max(8000), z.array(z.unknown()).max(20)]).optional(),
     query: z.string().max(100).optional(),
     heard_text: z.string().max(600).optional(),
@@ -225,7 +226,7 @@ export async function handleTool(tool: ToolName, rawBody: unknown) {
   }
 
   // Duplicate provider callbacks: identical payload within 3 s is applied once.
-  const payloadHash = sha256(JSON.stringify([tool, body.actions ?? null, body.choice ?? null, body.query ?? null]));
+  const payloadHash = sha256(JSON.stringify([tool, body.command ?? null, body.actions ?? null, body.choice ?? null, body.query ?? null]));
   const lastAt = s.lastPayloadAt as Timestamp | null;
   if (s.lastPayloadHash === payloadHash && lastAt && Date.now() - lastAt.toMillis() < 3_000) {
     return { ...(await summarize(ctx, s.target, s.targetId)), status: "duplicate_ignored" };
@@ -235,6 +236,10 @@ export async function handleTool(tool: ToolName, rawBody: unknown) {
   if (tool === "undo_order_action") actions = [{ type: "undo" }];
   else if (tool === "resolve_clarification") {
     actions = [{ type: "resolve_clarification", product_query: body.choice ?? body.query ?? null }];
+  } else if (body.command && body.command.trim()) {
+    // Quote-free natural command from the agent → the same deterministic parser as demo voice.
+    actions = parseTranscript(body.command).actions;
+    if (!actions.length) throw new AppError("VALIDATION_FAILED", "No items found in the command");
   } else {
     actions = parseToolActions(body.actions);
     // Voice may never approve prices: strip owner review actions defensively.
