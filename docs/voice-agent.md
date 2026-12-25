@@ -103,7 +103,7 @@ Checked on 25 December 2026 with the final code: `npm run voice:check -- --detec
 
 What this does **not** show: real people, accents, shop noise or phone microphones. Reply sentences outside English have not been reviewed by native speakers. Menus and buttons are in English, and product names stay as they are in the catalog.
 
-- **Auto** follows the speaker each turn. A reply of one or two words is weak evidence (Saaras once heard a short Gujarati answer as Marathi), so the reply language changes only after about three real words.
+- **Auto** follows the speaker each turn. A reply of one or two words is weak evidence (in two of four runs Saaras returned a short Gujarati answer as Marathi), so the reply language changes only after about three real words.
 - Saaras also recognizes 12 more languages, among them Urdu, Assamese and Nepali. BoloCart does not offer them because it could not check them. If one is detected, the items are still tried, the answer is shown on screen, and nothing is spoken in Hindi instead.
 - Odia is `od-IN` on both speech endpoints used here.
 

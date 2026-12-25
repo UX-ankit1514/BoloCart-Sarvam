@@ -53,6 +53,7 @@ If the network is weak, use **Type** for the same sentences and say that you are
 - [ ] New demo video of this build (the [November video](https://youtu.be/lCN7rlQtSdA) shows the old one)
 - [ ] Deployed version of this build (bolocart.vercel.app still runs November's)
 - [ ] Organizer's answer about existing projects
-- [ ] Public repository link, daily commits, posts, product feedback, final form: each needs your decision
+- [x] Public repository: https://github.com/UX-ankit1514/BoloCart-Sarvam
+- [ ] Daily commits, posts, product feedback and the final form
 
 A specific point for the product feedback form: with automatic language detection, a short Gujarati answer (“₹20 વાળી”) was returned in Devanagari as Marathi (`mr-IN`) in two of four runs. Expected: Gujarati, as in the turn before. A way to pass the previous language as a hint would solve it.

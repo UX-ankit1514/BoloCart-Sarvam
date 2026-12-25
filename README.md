@@ -1,24 +1,30 @@
 # BoloCart — Speak. Bill. Manage.
 
-**Voice-first billing and inventory for Indian kirana stores.** A helper speaks a customer's order into their phone, sends a structured draft to the owner, and the owner verifies and finalizes it. One tap saves an accurate digital receipt and deducts inventory atomically. The app works on two ordinary smartphones, with no special billing hardware.
+**Voice-first billing and inventory for Indian kirana stores.** Say the customer's order the way you would say it across the counter. BoloCart turns it into a bill, asks only about what was unclear, and updates the stock once the owner approves. It runs on ordinary phones, with no billing hardware.
 
-Built for the Wispr × Scaler Hackathon in November 2026 and extended during the Sarvam Year-End Hackathon from 25 December 2026. [What changed when, and the demo script](docs/hackathon.md) · [Known limitations](docs/limitations.md)
+| Helper says | BoloCart does |
+| --- | --- |
+| “आधा किलो loose चावल … और दो packet Maggi” | Adds the rice. Asks which Maggi: 35 g for ₹10 or 70 g for ₹20. |
+| “बीस रुपये वाली” | Picks the 70 g packet. Total ₹140. |
+| “Sorry, make the Maggi just one packet” | Changes that line `2 → 1`. Total **₹120**, with Undo beside it. |
 
-**Voice by Sarvam, called directly:** Saaras v4 hears the order, Sarvam 105B works out the edits, Bulbul v4 speaks the answer, in 11 languages and Hinglish. Details and test results: [docs/voice-agent.md](docs/voice-agent.md).
-
-> https://bolocart.vercel.app still runs the November version. The build described here has not been deployed.
+**Sarvam Year-End Hackathon · Open Initiative.** BoloCart began at the Wispr × Scaler Hackathon in November 2026. The direct Sarvam voice described here was built from 25 December. [What is new and what is not](#before-and-during-this-hackathon) · [Known limitations](docs/limitations.md)
 
 ```bash
-# Run from the root of this Sarvam checkout. The November repository uses the older voice stack.
-docker compose up          # demo mode, no .env and no paid credentials needed
+git clone https://github.com/UX-ankit1514/BoloCart-Sarvam.git && cd BoloCart-Sarvam
+npm ci                     # Node 22 and Java 21
+npm run emulators          # terminal 1: local sign-in and database
+npm run demo               # terminal 2: demo shop with the free demo voice, no key needed
 # open http://localhost:3000 and tap “Use Owner · Ramesh” or “Use Helper · Rahul”
 ```
+
+This build is not hosted yet. To hear Sarvam in it you need your own key: [run it with Sarvam voice](#run-the-demo-without-docker).
 
 ---
 
 ## Contents
 
-[Problem](#problem) · [Users](#who-it-is-for) · [Screenshots](#screenshots) · [Features](#core-features) · [Quick start](#quick-start-docker) · [Demo mode](#demo-mode-what-is-real) · [Architecture](#technical-architecture) · [Tech stack](#technology-stack) · [Live mode](#live-mode-configuration) · [Environment variables](#environment-variables) · [Firebase setup](#firebase-setup) · [Voice setup](#voice-setup-sarvam) · [Testing](#testing) · [API](#api-summary) · [Security](#security-considerations) · [Limitations](#known-limitations) · [Submission links](#submission-links)
+[Problem](#problem) · [Users](#who-it-is-for) · [Ways to work](#two-ways-to-work) · [Sarvam](#how-it-uses-sarvam) · [Languages](#languages) · [Before and during](#before-and-during-this-hackathon) · [Screenshots](#screenshots) · [Features](#core-features) · [Quick start](#quick-start-docker) · [Demo mode](#demo-mode-what-is-real) · [Architecture](#technical-architecture) · [Tech stack](#technology-stack) · [Live mode](#live-mode-configuration) · [Environment variables](#environment-variables) · [Firebase setup](#firebase-setup) · [Voice setup](#voice-setup-sarvam) · [Testing](#testing) · [API](#api-summary) · [Security](#security-considerations) · [Limitations](#known-limitations) · [Submission links](#submission-links)
 
 ## Problem
 
@@ -37,15 +43,58 @@ Voice comes first because the workflow is already verbal. BoloCart turns the hel
 | **Owner working alone** | Uses **New voice bill** to create, review and finalize an order without any helper. |
 | **Customer** | Needs no app or account. Can receive the receipt on WhatsApp or as a print/PDF. |
 
+## Two ways to work
+
+**Quiet hours, one shopkeeper.** Tap **New voice bill**, speak the order, fix anything unclear, choose the payment and tap **Finalize bill**. The receipt is saved and the stock goes down once.
+
+**Rush hour, helper and owner.** The helper speaks the order while collecting the goods and taps **Send to owner**. It appears in the owner's queue with the helper's name. The owner checks prices and stock, returns it with a note if something is wrong, or finalizes it. Only the owner can approve a price or finalize a bill.
+
+**When a delivery arrives,** the owner speaks it the same way under **Receive stock**. Nothing is added to the shelf until **Confirm stock**.
+
+## How it uses Sarvam
+
+Three products, called directly from the Next.js server. There is no agent platform in between, and the key never reaches the phone.
+
+| Product | Job in BoloCart | Code |
+| --- | --- | --- |
+| **Saaras** (`saaras:v4`) | Hears the order, mixed languages included, and detects the language | [transcribe.ts](lib/server/sarvam/transcribe.ts) |
+| **Sarvam 105B** (`sarvam-105b-conversations`) | Works out what to add, change or remove, as strict JSON | [interpret.ts](lib/server/sarvam/interpret.ts) |
+| **Bulbul** (`bulbul:v4-flash`) | Asks the question and reads back the change and the new total | [speak.ts](lib/server/sarvam/speak.ts) |
+
+105B only *proposes*. BoloCart checks each edit against what was said, takes prices from the shop's own catalog, and asks when it is not sure. Voice cannot send an order, approve a price or finalize a bill. Full pipeline: [docs/voice-agent.md](docs/voice-agent.md).
+
+## Languages
+
+English, Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu, plus Hinglish. You can switch between turns.
+
+| Checked on 25 December 2026 | Result |
+| --- | --- |
+| Four-turn cart task in each of the 11 languages and Hinglish, live Sarvam APIs, **synthetic speech** | 48 of 48 turns correct |
+| Real speakers, accents, shop noise, real phones | Not tested yet |
+| Replies outside English read by a native speaker | Not done yet |
+
+Voice, questions and replies follow the speaker's language. Menus and buttons are in English. Method and results per language: [docs/voice-agent.md](docs/voice-agent.md#5-languages).
+
+## Before and during this hackathon
+
+| November 2026 (commit [`5d81989`](https://github.com/UX-ankit1514/BoloCart-Sarvam/tree/5d81989)) | From 25 December 2026 |
+| --- | --- |
+| Sign-in, roles, invitations, catalog, pricing, helper-to-owner orders, one-time finalization, stock ledger, receipts, offline drafts | Bolna removed. Saaras, Sarvam 105B and Bulbul called directly |
+| Voice through a Bolna web call, with Gemini doing the understanding | Checks that compare every proposed edit with what was said |
+| Hindi, English and Hinglish | 11 languages plus Hinglish, with spoken and written replies |
+| Mic card that filled half the phone | Compact voice bar, questions answered in their own row, redesigned owner home and stock receiving |
+
+The full Git history is in this repository. Details and the demo script: [docs/hackathon.md](docs/hackathon.md).
+
 ## Screenshots
 
 Mobile screens at 390 × 844 with synthetic data, taken by `tests/e2e/screens.spec.ts`. Voice answers in these images come from the scripted test fixture; see the [language test notes](docs/voice-agent.md#5-languages) for the separate synthetic tests against live Sarvam APIs.
 
 | Helper: new order | Helper: clarification | Owner: home | Owner: bill review |
 | --- | --- | --- | --- |
-| ![](docs/screenshots/02-helper-new-order.png) | ![](docs/screenshots/03-helper-clarification.png) | ![](docs/screenshots/05-owner-home.png) | ![](docs/screenshots/06-owner-review.png) |
-| **Order sent** | **Inventory** | **Product** | **Settings** |
-| ![](docs/screenshots/04-helper-sent.png) | ![](docs/screenshots/08-inventory.png) | ![](docs/screenshots/09-product.png) | ![](docs/screenshots/13-settings.png) |
+| ![Empty new order with a Speak button](docs/screenshots/02-helper-new-order.png) | ![The app asks which Maggi pack was meant](docs/screenshots/03-helper-clarification.png) | ![Owner home with the incoming order](docs/screenshots/05-owner-home.png) | ![Owner reviewing the bill](docs/screenshots/06-owner-review.png) |
+| **Order sent** | **Receive stock by voice** | **Inventory** | **Product** |
+| ![Order sent to the owner](docs/screenshots/04-helper-sent.png) | ![Sugar and atta received by voice, waiting for the owner to confirm](docs/screenshots/10-receive-stock.png) | ![Inventory list](docs/screenshots/08-inventory.png) | ![Product with stock history](docs/screenshots/09-product.png) |
 
 The layout of owner home and team follows the product owner's wireframes. The visual language is the light “Open Air” design system in [DESIGN.md](DESIGN.md).
 
@@ -70,6 +119,8 @@ The layout of owner home and team follows the product owner's wireframes. The vi
 ## Quick start (Docker)
 
 **Requirements:** Docker with Compose v2.24 or newer. No Node.js, Java or Firebase account is needed.
+
+> Docker was last run on 29 November 2026, before the voice changes. This build was tested with the [npm steps](#run-the-demo-without-docker), so use those if you want the checked path.
 
 ```bash
 docker compose up            # first build takes a few minutes; later starts take about 30 s
@@ -247,7 +298,7 @@ The November version at https://bolocart.vercel.app was deployed this way on 29�
 4. `npx vercel@68.0.0 deploy --prod`, then check `https://<domain>/api/health` → `"mode":"live"`.
 5. Add the domain to **Firebase → Authentication → Settings → Authorized domains**.
 
-Git pushes do not trigger deployments on this project; deploy with the CLI. Rate limits are in memory per instance (see limitations).
+This repository is not connected to a Vercel project, so pushing here deploys nothing. Rate limits are in memory per instance (see limitations).
 
 ## Testing
 
@@ -333,12 +384,14 @@ See [docs/limitations.md](docs/limitations.md). Key items:
 
 | Item | Link |
 | --- | --- |
-| Walkthrough video | November version: https://youtu.be/lCN7rlQtSdA · this build: _to be recorded_ |
-| Deployed app | https://bolocart.vercel.app (November version) · this build: _not deployed_ |
+| Source code | https://github.com/UX-ankit1514/BoloCart-Sarvam |
+| Demo video of this build | _To be recorded_ |
+| Hosted version of this build | _Not deployed_ |
+| November version, for comparison | [Video](https://youtu.be/lCN7rlQtSdA) · [app](https://bolocart.vercel.app) · older voice stack, not evidence for this build |
 | Hackathon notes | [docs/hackathon.md](docs/hackathon.md) |
 
 **Wispr Flow** was used as the voice interface for development: dictating requirements and prompts to Claude Code, and describing UI changes and bugs. The typed-command box in the app also accepts Wispr Flow dictation on supported devices.
 
 ## License
 
-Not selected yet. Choose a license before publishing the repository.
+No license has been chosen yet. The code is public to read; please ask before reusing it.
