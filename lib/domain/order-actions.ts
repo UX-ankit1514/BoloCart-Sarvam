@@ -1,8 +1,8 @@
-// The single draft-editing engine. Manual edits, the demo parser and the live
-// Bolna agent all produce OrderActions that run through applyOrderActions().
+// The single draft-editing engine. Manual edits, the typed-command parser and
+// interpreted Sarvam voice turns all produce OrderActions that run through applyOrderActions().
 // Inputs are untrusted: products are resolved against the catalog, quantities
 // are normalized and bounded, and spoken prices become proposals, never prices.
-import { matchProduct, productLabel, toCandidate, type MatchHints } from "./catalog-match";
+import { matchProduct, narrowCandidates, productLabel, toCandidate, type MatchHints } from "./catalog-match";
 import { estimateDraftTotal, lineAmountPaise } from "./pricing";
 import { formatPaise } from "./money";
 import { phoneticKey } from "./text";
@@ -16,12 +16,14 @@ import {
 } from "./units";
 import type {
   Actor,
+  BaseUnit,
   CatalogProduct,
   DraftState,
   OrderLine,
   OverrideKind,
   PackSize,
   PriceOverride,
+  SellUnit,
   SpokenUnit,
   UnresolvedReason,
 } from "./types";
@@ -36,6 +38,8 @@ export interface ItemInput {
   spoken_rate_paise?: number | null;
   spoken_price_kind?: OverrideKind | null;
   rate_unit?: SpokenUnit | null;
+  /** Narrows matching to these catalog products (still looked up in the authorized catalog). */
+  candidate_ids?: string[] | null;
 }
 
 export type OrderAction =
@@ -85,15 +89,32 @@ export interface UnresolvedItemReport {
   options: string[];
 }
 
+export type LineChangeKind = "added" | "resolved" | "updated" | "removed" | "price";
+
+/** What one batch did to one line, computed from the before/after state (never from model output). */
+export interface LineChange {
+  lineId: string;
+  kind: LineChangeKind;
+  productId: string | null;
+  name: string;
+  variant: string | null;
+  baseUnit: BaseUnit | null;
+  sellUnit: SellUnit | null;
+  fromBaseUnits: number | null;
+  toBaseUnits: number | null;
+}
+
 export interface ActionBatchResult {
   status: "success" | "partial_success" | "needs_clarification" | "no_change" | "error";
   applied_items: number;
   messages: string[];
   unresolved_items: UnresolvedItemReport[];
   errors: { code: string; message: string }[];
+  changes: LineChange[];
+  undone: boolean;
+  previous_total_paise: number;
   current_total_paise: number;
   item_count: number;
-  speak: string;
 }
 
 export interface ApplyContext {
@@ -105,6 +126,8 @@ export interface ApplyContext {
   historyLimit?: number;
   /** "receipt" = incoming stock: no prices, no unusual-quantity flags. */
   mode?: "order" | "receipt";
+  /** Interpreted speech can only propose a price: even the owner's own draft waits for an explicit approval. */
+  pricesNeedApproval?: boolean;
 }
 
 export interface ApplyOutcome {
@@ -134,6 +157,8 @@ export function applyOrderActions(input: DraftState, actions: OrderAction[], ctx
   let lineSeq = 0;
   let undone = false;
   const touched = new Set<string>();
+  /** Pending lines that were folded into an existing line: reported as an update, not a removal. */
+  const merged = new Set<string>();
 
   const productById = new Map(ctx.catalog.map((p) => [p.productId, p]));
   const nextLineId = () => `${ctx.actionId}-${lineSeq++}`;
@@ -342,6 +367,7 @@ export function applyOrderActions(input: DraftState, actions: OrderAction[], ctx
       options: l.unresolved!.candidates.map((c) => c.label),
     }));
   const total = estimateDraftTotal(items);
+  const changes = diffLines(original, items, merged);
   const status: ActionBatchResult["status"] = errors.length
     ? applied > 0
       ? "partial_success"
@@ -362,9 +388,11 @@ export function applyOrderActions(input: DraftState, actions: OrderAction[], ctx
     messages,
     unresolved_items: unresolved,
     errors,
+    changes,
+    undone,
+    previous_total_paise: estimateDraftTotal(original),
     current_total_paise: total,
     item_count: items.length,
-    speak: buildSpeech(applied, unresolved, errors, total, items.length),
   };
   return { state: { items, history }, result, changed };
 
@@ -397,7 +425,9 @@ export function applyOrderActions(input: DraftState, actions: OrderAction[], ctx
     // A measured amount on a packaged product ("Maggi 70 gram") is also a pack-size hint.
     const measured = !item.pack_size && item.quantity !== null && item.unit ? measureToBase(item.quantity, item.unit) : null;
     const impliedPack: PackSize | null = item.pack_size ?? (measured ? { value: measured.value, unit: measured.base } : null);
-    const match = matchProduct(query, ctx.catalog, { ...hintsOf(item), packSize: impliedPack });
+    const pool = (item.candidate_ids ?? []).map((id) => productById.get(id)).filter((p): p is CatalogProduct => Boolean(p?.isActive));
+    const hints = { ...hintsOf(item), packSize: impliedPack };
+    const match = pool.length ? narrowCandidates(pool, hints) : matchProduct(query, ctx.catalog, hints);
     if (match.kind === "resolved") {
       addResolved(match.product, query, item.quantity, item.unit, item.pack_size ?? null, item);
       return;
@@ -594,7 +624,9 @@ export function applyOrderActions(input: DraftState, actions: OrderAction[], ctx
   }
 
   function resolveWith(line: OrderLine, product: CatalogProduct) {
-    let qty = normalizeQuantity(product, line.spokenQuantity, line.spokenUnit);
+    // Switching the pack on an already resolved line keeps the count on screen, not the first spoken one.
+    const keepCount = line.productId && !line.unresolved && line.baseUnit === product.baseUnit && line.quantityBaseUnits > 0;
+    let qty = keepCount ? ({ ok: true, quantityBaseUnits: line.quantityBaseUnits } as const) : normalizeQuantity(product, line.spokenQuantity, line.spokenUnit);
     if (!qty.ok && product.baseUnit === "unit") {
       // Packaged choice after a size mismatch: count the spoken number of packs, else one.
       const count = line.spokenQuantity && !isMeasureUnit(line.spokenUnit) && Number.isInteger(line.spokenQuantity) ? line.spokenQuantity : 1;
@@ -602,10 +634,12 @@ export function applyOrderActions(input: DraftState, actions: OrderAction[], ctx
     }
     const existing = items.find((l) => l.productId === product.productId && !l.unresolved && l.lineId !== line.lineId);
     if (qty.ok && existing) {
+      merged.add(line.lineId);
       items = items.filter((l) => l.lineId !== line.lineId);
       setQuantity(existing, null, null, "INCREMENT", qty.quantityBaseUnits);
       return;
     }
+    if (line.productId !== product.productId) line.override = null; // a proposal belonged to the other pack
     line.productId = product.productId;
     line.productName = product.name;
     line.variant = product.variant;
@@ -647,7 +681,7 @@ export function applyOrderActions(input: DraftState, actions: OrderAction[], ctx
         return;
       }
     }
-    const ownerDecides = ctx.actor.role === "OWNER";
+    const ownerDecides = ctx.actor.role === "OWNER" && !ctx.pricesNeedApproval;
     line.override = {
       proposedRatePaise,
       kind,
@@ -698,24 +732,28 @@ export function describeLine(line: OrderLine): string {
   return `${name} ${formatQuantity(line.quantityBaseUnits, line.baseUnit, line.sellUnit)}`;
 }
 
-function buildSpeech(
-  applied: number,
-  unresolved: UnresolvedItemReport[],
-  errors: { code: string; message: string }[],
-  totalPaise: number,
-  itemCount: number,
-): string {
-  const parts: string[] = [];
-  if (applied > 0) parts.push(`${applied} ${applied === 1 ? "change" : "changes"} ho gaye.`);
-  const firstUnresolved = unresolved[0];
-  if (firstUnresolved) {
-    parts.push(
-      firstUnresolved.options.length
-        ? `${firstUnresolved.product_query} kaunsa? ${firstUnresolved.options.slice(0, 3).join(", ")}.`
-        : `${firstUnresolved.product_query} catalog mein nahi mila.`,
-    );
+function diffLines(before: OrderLine[], after: OrderLine[], merged: Set<string>): LineChange[] {
+  const old = new Map(before.map((l) => [l.lineId, l]));
+  const next = new Map(after.map((l) => [l.lineId, l]));
+  const describe = (kind: LineChangeKind, line: OrderLine, from: OrderLine | null, to: OrderLine | null): LineChange => ({
+    lineId: line.lineId,
+    kind,
+    productId: line.productId,
+    name: line.productName ?? line.query,
+    variant: line.variant,
+    baseUnit: line.baseUnit,
+    sellUnit: line.sellUnit,
+    fromBaseUnits: from && from.productId ? from.quantityBaseUnits : null,
+    toBaseUnits: to && to.productId ? to.quantityBaseUnits : null,
+  });
+  const out: LineChange[] = [];
+  for (const line of after) {
+    const prev = old.get(line.lineId);
+    if (!prev) out.push(describe("added", line, null, line));
+    else if (prev.unresolved && !line.unresolved) out.push(describe("resolved", line, prev, line));
+    else if (prev.productId !== line.productId || prev.quantityBaseUnits !== line.quantityBaseUnits || prev.spokenQuantity !== line.spokenQuantity) out.push(describe("updated", line, prev, line));
+    else if (JSON.stringify(prev.override) !== JSON.stringify(line.override)) out.push(describe("price", line, prev, line));
   }
-  if (errors[0]) parts.push(errors[0].message);
-  parts.push(`${itemCount} items, total ${Math.round(totalPaise / 100)} rupaye.`);
-  return parts.join(" ");
+  for (const line of before) if (!next.has(line.lineId) && !merged.has(line.lineId)) out.push(describe("removed", line, line, null));
+  return out;
 }

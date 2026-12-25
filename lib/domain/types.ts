@@ -79,6 +79,9 @@ export type UnresolvedReason =
 export interface Candidate {
   productId: string;
   label: string;
+  /** Absent on orders saved before December 2026; fall back to `label`. */
+  name?: string;
+  variant?: string | null;
   sellingPricePaise: number;
   sellUnit: SellUnit;
 }

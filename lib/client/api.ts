@@ -17,25 +17,34 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+interface ApiOptions {
+  method?: string;
+  /** Plain values are sent as JSON, FormData as multipart. */
+  body?: unknown;
+  signal?: AbortSignal;
+}
+
+async function send(path: string, opts: ApiOptions): Promise<Response> {
   const user = clientAuth().currentUser;
   const token = user ? await user.getIdToken().catch(() => null) : null;
+  const form = opts.body instanceof FormData ? opts.body : null;
   let res: Response;
   try {
     res = await fetch(path, {
       method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(opts.body !== undefined && !form ? { "Content-Type": "application/json" } : {}),
       },
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
       cache: "no-store",
+      signal: opts.signal,
     });
   } catch {
     throw new ApiError("NETWORK", "You appear to be offline. Your work is saved on this device.", 0);
   }
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     throw new ApiError(
       (data.code as string) ?? "INTERNAL",
       (data.message as string) ?? "Something went wrong",
@@ -45,7 +54,19 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
       data.requestId as string | undefined,
     );
   }
-  return data as T;
+  return res;
+}
+
+export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
+  const res = await send(path, opts);
+  return (await res.json().catch(() => ({}))) as T;
+}
+
+/** For responses that are read while they arrive (spoken replies). */
+export async function apiStream(path: string, opts: ApiOptions = {}): Promise<ReadableStream<Uint8Array>> {
+  const { body } = await send(path, opts);
+  if (!body) throw new ApiError("INTERNAL", "Empty response", 500);
+  return body;
 }
 
 export function errorMessage(err: unknown): string {

@@ -4,6 +4,7 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { getServerConfig } = await import("./lib/server/config");
     const cfg = getServerConfig();
+    for (const notice of cfg.notices) console.warn(JSON.stringify({ level: "warn", msg: notice }));
     if (cfg.errors.length) {
       console.error(JSON.stringify({ level: "error", msg: "configuration invalid", errors: cfg.errors }));
       return;

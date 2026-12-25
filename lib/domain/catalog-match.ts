@@ -100,7 +100,12 @@ function fuzzyThreshold(key: string): number {
   return 3;
 }
 
-function narrow(hits: CatalogProduct[], tier: MatchTier, hints: MatchHints): MatchResult {
+/** Narrow an already chosen product family by spoken size, price or variant words. */
+export function narrowCandidates(pool: CatalogProduct[], hints: MatchHints = {}): Exclude<MatchResult, { kind: "none" }> {
+  return narrow(pool, "exact", hints);
+}
+
+function narrow(hits: CatalogProduct[], tier: MatchTier, hints: MatchHints): Exclude<MatchResult, { kind: "none" }> {
   let set = hits;
   let hintMismatch = false;
   const apply = (filter: (p: CatalogProduct) => boolean) => {
@@ -139,6 +144,8 @@ export function productLabel(p: Pick<CatalogProduct, "name" | "variant">): strin
 export function toCandidate(p: CatalogProduct): Candidate {
   return {
     productId: p.productId,
+    name: p.name,
+    variant: p.variant,
     label: `${productLabel(p)} · ${formatPaise(p.sellingPricePaise)}/${SELL_UNIT_LABEL[p.sellUnit]}`,
     sellingPricePaise: p.sellingPricePaise,
     sellUnit: p.sellUnit,

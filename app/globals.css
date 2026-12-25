@@ -2,7 +2,10 @@
 
 /* BoloCart design tokens — from DESIGN.md ("Open Air"), light theme only. */
 @theme {
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Inter has no Indic glyphs: name each platform's own faces so scripts never fall back to boxes. */
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Oriya", "Noto Sans Tamil", "Noto Sans Telugu",
+    "Kohinoor Devanagari", "Kohinoor Bangla", "Kohinoor Gujarati", "Kohinoor Telugu", "Gurmukhi MN", "Kannada Sangam MN", "Malayalam Sangam MN", "Oriya Sangam MN", "Tamil Sangam MN", "Nirmala UI", sans-serif;
 
   --color-sky-50: #f0f8ff;
   --color-sky-100: #e3f2fe;
@@ -180,11 +183,50 @@ label.tappable {
   overscroll-behavior: contain;
 }
 
-/* Mic level ring driven by real audio/SDK activity (--level 0..1). */
-.mic-ring {
-  transform: scale(calc(1 + var(--level, 0) * 0.35));
-  opacity: calc(0.25 + var(--level, 0) * 0.5);
-  transition: transform 90ms linear, opacity 90ms linear;
+/* Sits just above the tab bar; content above it can always scroll clear. */
+.dock-panel {
+  bottom: calc(var(--dock-height) + 20px + env(safe-area-inset-bottom, 0px));
+}
+/* Scrolling to a line stops above the floating panel (with its reply open) and the tab bar. */
+.line-row {
+  scroll-margin-top: 16px;
+  scroll-margin-bottom: calc(var(--dock-height) + 280px + env(safe-area-inset-bottom, 0px));
+}
+/* Pushes the panel to the bottom while the list is short, so the mic never moves around. */
+.dock-spacer {
+  flex: 1;
+  min-height: 0;
+  margin-top: -16px;
+}
+/* Fades the list out behind the floating panel and tab bar. */
+.dock-panel::before {
+  content: "";
+  position: absolute;
+  inset: -20px -20px calc(-1 * (var(--dock-height) + 40px + env(safe-area-inset-bottom, 0px)));
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(236, 241, 247, 0) 0, var(--color-canvas) 20px);
+  pointer-events: none;
+}
+
+/* Microphone meter. Height is set from real input levels; flat means nothing is heard. */
+.level-bar {
+  transform: scaleY(0.08);
+  transition: transform 80ms linear;
+}
+
+/* Indic scripts have taller marks than Latin: give them room so nothing is clipped. */
+:lang(hi),
+:lang(mr),
+:lang(bn),
+:lang(gu),
+:lang(pa),
+:lang(od),
+:lang(ta),
+:lang(te),
+:lang(kn),
+:lang(ml) {
+  line-height: 1.6;
+  letter-spacing: 0;
 }
 
 @keyframes spin {
@@ -230,9 +272,6 @@ label.tappable {
   *::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
-  }
-  .mic-ring {
-    transform: none;
   }
 }
 

@@ -3,7 +3,7 @@ import { use } from "react";
 import { PageHeader } from "@/components/shell";
 import { useSession } from "@/components/providers";
 import { Banner, Card, LinkButton, Money, Skeleton, StatusTag } from "@/components/ui";
-import { LineCard } from "@/components/billing/line-card";
+import { LineList, LineRow } from "@/components/billing/line-row";
 import { useDocLive } from "@/lib/client/hooks";
 import { formatDateTime, orderNo } from "@/lib/client/format";
 import type { OrderView } from "@/lib/client/types";
@@ -33,11 +33,11 @@ export default function HelperOrderDetail({ params }: { params: Promise<{ id: st
               )}
             </Card>
             {o.returnNote && o.status === "RETURNED_FOR_CORRECTION" && <Banner tone="warn">Owner&apos;s note: “{o.returnNote}”</Banner>}
-            <ul className="flex flex-col gap-3">
+            <LineList label="Order items">
               {o.items.map((l) => (
-                <LineCard key={l.lineId} line={l} mode="readonly" role="HELPER" onAction={() => undefined} />
+                <LineRow key={l.lineId} line={l} mode="readonly" role="HELPER" onAction={() => undefined} />
               ))}
-            </ul>
+            </LineList>
           </>
         )}
       </div>

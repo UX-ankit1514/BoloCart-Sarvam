@@ -7,8 +7,9 @@ import type { PaymentMethod, PaymentStatus } from "@/lib/domain/types";
 import { PageHeader } from "@/components/shell";
 import { useSession, useToast } from "@/components/providers";
 import { Banner, Button, Card, Field, LinkButton, Money, Segmented, Sheet, Skeleton, StatusTag } from "@/components/ui";
-import { LineCard } from "@/components/billing/line-card";
+import { LineList, LineRow } from "@/components/billing/line-row";
 import { ProductPicker } from "@/components/billing/product-picker";
+import { DockPanel } from "@/components/voice/voice-controls";
 import { api, ApiError, errorMessage } from "@/lib/client/api";
 import { useCatalog } from "@/lib/client/catalog";
 import { useDocLive } from "@/lib/client/hooks";
@@ -31,6 +32,7 @@ export default function BillReview({ params }: { params: Promise<{ id: string }>
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [payStatus, setPayStatus] = useState<PaymentStatus>("RECEIVED");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [findFor, setFindFor] = useState<string | null>(null);
   const [returnOpen, setReturnOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [note, setNote] = useState("");
@@ -144,7 +146,7 @@ export default function BillReview({ params }: { params: Promise<{ id: string }>
   return (
     <>
       <PageHeader back="/owner" title={order ? `Order ${orderNo(order.orderNumber)}` : "Bill review"} eyebrow={order ? `From ${order.createdByName} · ${timeAgo(order.submittedAt ?? order.createdAt)}` : undefined} />
-      <div className="flex flex-col gap-4 px-5">
+      <div className="flex flex-1 flex-col gap-4 px-5">
         {loading && <Skeleton className="h-48 rounded-card" />}
         {(error || (!loading && !order)) && <Banner tone="error">{error ?? "Order not found."}</Banner>}
         {order && (
@@ -166,11 +168,28 @@ export default function BillReview({ params }: { params: Promise<{ id: string }>
             {order.status === "RETURNED_FOR_CORRECTION" && <Banner tone="info">Returned to {order.createdByName}{order.returnNote ? `: “${order.returnNote}”` : ""}</Banner>}
             {quoteError && <Banner tone="error">{quoteError}</Banner>}
 
-            <ul className="flex flex-col gap-3" aria-label="Bill items">
+            {reviewing && quote && quote.blocking.length > 0 && (
+              <Banner tone="warn">
+                <p className="font-semibold">Before billing:</p>
+                <ul className="mt-1 flex flex-col">
+                  {quote.blocking.slice(0, 6).map((b, i) => (
+                    <li key={i}>
+                      {b.lineId ? (
+                        <a href={`#line-${b.lineId}`} className="inline-flex min-h-11 items-center underline underline-offset-2">{b.message}</a>
+                      ) : (
+                        b.message
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Banner>
+            )}
+
+            <LineList label="Bill items">
               {order.items.map((line) => (
-                <LineCard key={line.lineId} line={line} mode={reviewing ? "review" : "readonly"} role="OWNER" busy={busy} extras={extrasFor(line.lineId)} onAction={(a) => void act(a)} />
+                <LineRow key={line.lineId} line={line} mode={reviewing ? "review" : "readonly"} role="OWNER" busy={busy} extras={extrasFor(line.lineId)} onAction={(a) => void act(a)} onFind={() => setFindFor(line.lineId)} />
               ))}
-            </ul>
+            </LineList>
             {reviewing && (
               <Button variant="soft" size="md" icon={<Plus className="size-4" aria-hidden />} onClick={() => setPickerOpen(true)}>
                 Add item
@@ -189,7 +208,7 @@ export default function BillReview({ params }: { params: Promise<{ id: string }>
               </Card>
             )}
 
-            {quote && (
+            {quote && (!reviewing || quote.taxEnabled || discountPaise > 0) && (
               <Card className="flex flex-col gap-2">
                 <Row label="Subtotal" paise={quote.subtotalPaise} />
                 {quote.taxEnabled && <Row label="Tax (as configured per product)" paise={quote.taxPaise} />}
@@ -202,44 +221,38 @@ export default function BillReview({ params }: { params: Promise<{ id: string }>
               </Card>
             )}
 
-            {reviewing && quote && quote.blocking.length > 0 && (
-              <Banner tone="warn">
-                <p className="font-semibold">Before billing:</p>
-                <ul className="mt-1 list-disc pl-4">
-                  {quote.blocking.slice(0, 6).map((b, i) => (
-                    <li key={i}>{b.message}</li>
-                  ))}
-                </ul>
-              </Banner>
-            )}
-
             {reviewing && (
-              <div className="sticky bottom-[calc(var(--dock-height)+24px+env(safe-area-inset-bottom,0px))] z-20 flex flex-col gap-2 rounded-card border border-hairline bg-surface/95 p-4 shadow-lg backdrop-blur-xl">
-                <Button
-                  block
-                  loading={busy}
-                  disabled={!quote || quote.blocking.length > 0 || discountPaise > (quote?.totalPaise ?? 0)}
-                  onClick={() => void finalize()}
-                >
-                  Confirm &amp; generate bill
-                </Button>
-                <div className="flex gap-2">
+              <>
+                <div className="flex flex-wrap gap-2 [&>*]:w-auto [&>*]:flex-[1_0_auto]">
                   {order.createdBy !== session.user?.uid && (
                     <Button variant="outline" size="md" block icon={<RotateCcw className="size-4" aria-hidden />} disabled={busy} onClick={() => setReturnOpen(true)}>
-                      Return
+                      Return to helper
                     </Button>
                   )}
                   <Button variant="danger" size="md" block icon={<CircleSlash className="size-4" aria-hidden />} disabled={busy} onClick={() => setCancelOpen(true)}>
-                    Cancel
+                    Cancel order
                   </Button>
                 </div>
-              </div>
+                <div className="dock-spacer" />
+                <DockPanel>
+                  <div className="flex flex-wrap items-center gap-2 pl-1">
+                  <div className="min-w-min flex-[999]">
+                    <p className="text-caption text-muted">{discountPaise > 0 ? "After discount" : "Total"}</p>
+                    <Money paise={Math.max(0, finalTotal)} className="block text-title-2 font-bold" />
+                  </div>
+                  <Button className="min-h-14 flex-[1_0_auto] px-5" loading={busy} disabled={!quote || quote.blocking.length > 0 || discountPaise > (quote?.totalPaise ?? 0)} onClick={() => void finalize()}>
+                    Finalize bill
+                  </Button>
+                  </div>
+                </DockPanel>
+              </>
             )}
           </>
         )}
       </div>
 
       <ProductPicker open={pickerOpen} onClose={() => setPickerOpen(false)} catalog={catalog} onAdd={(productId, quantity, unit) => void act([{ type: "add_product", productId, quantity, unit }])} />
+      <ProductPicker open={findFor !== null} onClose={() => setFindFor(null)} catalog={catalog} onPick={(productId) => void act([{ type: "resolve_clarification", lineId: findFor!, productId }])} />
       <Sheet
         open={returnOpen}
         onClose={() => setReturnOpen(false)}

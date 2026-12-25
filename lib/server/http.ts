@@ -20,6 +20,8 @@ interface RouteOptions<B, A extends AuthMode> {
   schema?: ZodType<B>;
   /** Requests per minute per authenticated user (or IP when unauthenticated). */
   perMinute?: number;
+  /** Accept multipart/form-data up to this many bytes. Text fields become `body`, the file stays in `form`. */
+  multipartMaxBytes?: number;
 }
 
 export interface HandlerContext<B, A extends AuthMode> {
@@ -28,6 +30,7 @@ export interface HandlerContext<B, A extends AuthMode> {
   params: Record<string, string>;
   requestId: string;
   ip: string;
+  form: FormData | null;
   auth: A extends "member" ? MemberContext : A extends "user" ? UserContext : null;
 }
 
@@ -57,9 +60,15 @@ export function route<B = undefined, A extends AuthMode = "member">(
       enforce(`${limiterKey}:${req.method}:${routeKey(path)}`, opts.perMinute ?? 120, 60_000);
 
       let body: unknown = undefined;
-      if (req.method !== "GET" && req.method !== "HEAD") {
-        const text = await req.text();
-        if (Buffer.byteLength(text) > MAX_BODY_BYTES) throw new AppError("PAYLOAD_TOO_LARGE", "Request is too large");
+      let form: FormData | null = null;
+      if (opts.multipartMaxBytes) {
+        const bytes = await readCapped(req, opts.multipartMaxBytes);
+        form = await new Response(bytes, { headers: { "content-type": req.headers.get("content-type") ?? "" } }).formData().catch(() => {
+          throw new AppError("VALIDATION_FAILED", "Request body must be form data");
+        });
+        body = Object.fromEntries([...form].filter(([, v]) => typeof v === "string"));
+      } else if (req.method !== "GET" && req.method !== "HEAD") {
+        const text = new TextDecoder().decode(await readCapped(req, MAX_BODY_BYTES));
         if (text) {
           try {
             body = JSON.parse(text);
@@ -70,7 +79,7 @@ export function route<B = undefined, A extends AuthMode = "member">(
       }
       if (opts.schema) body = opts.schema.parse(body ?? {});
 
-      const result = await handler({ req, body: body as B, params, requestId, ip, auth } as HandlerContext<B, A>);
+      const result = await handler({ req, body: body as B, params, requestId, ip, form, auth } as HandlerContext<B, A>);
       if (result instanceof Response) {
         status = result.status;
         result.headers.set("x-request-id", requestId);
@@ -87,6 +96,26 @@ export function route<B = undefined, A extends AuthMode = "member">(
       console.log(JSON.stringify({ level: "info", requestId, method: req.method, path: routeKey(path), status, code, ms: Date.now() - started }));
     }
   };
+}
+
+/** Stops reading as soon as the limit is passed, so an oversized upload is never held in memory. */
+async function readCapped(req: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+  const tooLarge = () => new AppError("PAYLOAD_TOO_LARGE", "Request is too large");
+  if (Number(req.headers.get("content-length")) > maxBytes) throw tooLarge();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = req.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
 }
 
 function json(body: unknown, status: number, requestId: string): Response {

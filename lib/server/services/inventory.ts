@@ -7,7 +7,7 @@ import { applyOrderActions, type OrderAction } from "@/lib/domain/order-actions"
 import { adminDb } from "../firebase-admin";
 import { AppError, notFound } from "../errors";
 import type { MemberContext } from "../auth";
-import { audit, col, invalidateCatalog, loadCatalog, productFromDoc, toCatalogProduct } from "./common";
+import { audit, col, invalidateCatalog, loadCatalog, productFromDoc, toCatalogProduct, type DraftBinding } from "./common";
 import { unitsPerSellUnit, type adjustSchema, type productCreateSchema, type productUpdateSchema } from "@/lib/validation/schemas";
 
 type Who = { uid: string; name: string };
@@ -184,7 +184,7 @@ export async function createReceipt(ctx: MemberContext, receiptId: string) {
     const snap = await tx.get(ref);
     if (snap.exists) {
       if (snap.get("createdBy") !== ctx.uid) throw notFound("Receipt");
-      return { receiptId, created: false };
+      return { receiptId, revision: snap.get("revision") as number, created: false };
     }
     const ts = Timestamp.now();
     const doc: ReceiptDoc = {
@@ -203,7 +203,7 @@ export async function createReceipt(ctx: MemberContext, receiptId: string) {
       confirmedAt: null,
     };
     tx.set(ref, doc);
-    return { receiptId, created: true };
+    return { receiptId, revision: 1, created: true };
   });
 }
 
@@ -212,6 +212,7 @@ export async function applyReceiptActions(
   receiptId: string,
   batch: { actionId: string; expectedRevision?: number; actions: OrderAction[] },
   heard?: { text: string; source: string },
+  binding?: DraftBinding,
 ) {
   const catalog = (await loadCatalog(ctx.storeId)).map(toCatalogProduct);
   const db = adminDb();
@@ -221,7 +222,8 @@ export async function applyReceiptActions(
     if (!snap.exists || snap.get("createdBy") !== ctx.uid) throw notFound("Receipt");
     const doc = snap.data() as ReceiptDoc;
     if (doc.status !== "DRAFT") throw new AppError("INVALID_STATE", "This stock receipt is already confirmed");
-    if (doc.appliedActionIds.includes(batch.actionId)) return { receipt: doc, result: null, replayed: true };
+    if (doc.appliedActionIds.includes(batch.actionId)) return { receipt: doc, result: null, replayed: true, revision: doc.revision };
+    await binding?.check(tx);
     if (batch.expectedRevision !== undefined && batch.expectedRevision !== doc.revision) {
       throw new AppError("REVISION_CONFLICT", "This receipt changed. Review the latest version.", { revision: doc.revision });
     }
@@ -243,7 +245,8 @@ export async function applyReceiptActions(
     };
     if (heard) next.lastHeard = { text: heard.text.slice(0, 300), source: heard.source, at: Timestamp.now() };
     tx.update(ref, next);
-    return { receipt: { ...doc, ...next }, result: outcome.result, replayed: false };
+    binding?.commit(tx, { result: outcome.result, items: outcome.state.items, revision: next.revision! });
+    return { receipt: { ...doc, ...next }, result: outcome.result, replayed: false, revision: next.revision! };
   });
 }
 

@@ -4,9 +4,11 @@ The aim is to be honest about what this MVP does and does not do. Everything not
 
 ## Not verified
 
-- **Live Bolna voice: multi-item dictation.** Real spoken web calls ran end to end on 29 Nov 2026. Sarvam transcribed Hindi/Hinglish, Gemini called the BoloCart tools, and items appeared on the live draft. Turn-taking is still being tuned: with shorter end-of-speech settings, the agent acted after a mid-order pause and later items in the same breath were lost. The current template waits about 1.3 s of silence (`endpointing: 1300`); a spoken multi-item order with that setting has not been confirmed yet. See [voice-agent.md](voice-agent.md#5-verification-status).
-- **Real phones.** Layouts were checked at 390 × 844 in headless Chromium. Safe areas, the software keyboard, Android Chrome and iOS Safari speech recognition and the native share sheet need checking on physical devices.
-- **Live Firebase project (partly verified).** On 29 Nov 2026 the live stack ran against a real Firebase project: rules and indexes were deployed, Google sign-in and store creation worked, and live voice wrote items to drafts. The full helper → owner → finalize flow was exercised only on the emulators (automated E2E), not on the live project.
+- **Sarvam voice with real people.** On 25 December 2026 all 11 languages and Hinglish completed the cart task, and the full scenario ran through the app with live services. The speech was synthetic and clean. Accents, several people talking, shop noise and phone microphones are untested, so expect lower accuracy. Details: [voice-agent.md](voice-agent.md#5-languages).
+- **Reply sentences** outside English were written without native review.
+- **Docker and the hosted deployment** were not run for this build.
+- **Real phones.** Layouts were checked at 360 × 800, 390 × 844 and 1280 px in headless Chromium. Safe areas, the software keyboard, recording and playback on Android Chrome and iOS Safari, and the native share sheet need checking on physical devices.
+- **Live Firebase project (partly verified).** On 29 Nov 2026 the live stack ran against a real Firebase project: rules and indexes were deployed, and Google sign-in and store creation worked with the November version. The full helper → owner → finalize flow was exercised only on the emulators (automated E2E), not on the live project.
 - **Performance targets** in the PRD (p95 sync < 2 s, voice 3–5 s) were not load-tested. Local E2E saw the owner's queue update 4–8 ms after the helper's acknowledged send on one machine.
 
 ## Product scope (by design for the MVP)
@@ -15,16 +17,20 @@ The aim is to be honest about what this MVP does and does not do. Everything not
 - **Receipts** are retail receipts, not GST-compliant tax invoices. Tax is configurable per product (none / inclusive / exclusive) and is never applied as a blanket rate. The discount applies to the bill total; tax amounts are computed on pre-discount line values.
 - **WhatsApp** opens a click-to-chat link with a prefilled message. Nothing is sent automatically, and customer numbers are never stored.
 - **One store per user.** Multi-branch management is out of scope.
-- **Voice business queries** (“aaj ki sale?”), an installable PWA, background push notifications and additional regional languages are not built.
+- **Voice business queries** (“aaj ki sale?”), an installable PWA and background push notifications are not built. Menus are in English.
 
 ## Technical
 
-- **The demo voice is rule-based**, not AI. It handles the PRD and README phrasing patterns plus common Hinglish and Devanagari number, unit and command words, but free-form sentences outside those patterns may need manual correction. The live Bolna path is the AI path.
+- **The demo voice is rule-based**, not AI. It handles the PRD and README phrasing patterns plus common Hinglish and Devanagari number, unit and command words, but free-form sentences outside those patterns may need manual correction. Sarvam voice is the AI path. Typed commands always use the rules, so typing works in English, Hindi and Hinglish only.
+- **One recording is at most 25 seconds.** Longer orders take several turns on the same draft. There is no live streaming recognition, so text appears after Stop.
+- **Spoken replies depend on Bulbul's response time.** The first sound usually came about half a second after the request. A reply that is more than 5 seconds late is not played; it stays on screen and can be replayed.
+- **Very large catalogs:** at most 160 product names go to the model per turn, the likeliest first. In scripts other than Latin and Devanagari the server cannot rank by sound, so a product outside those 160 may come back as “not in the catalog”.
+- **Voice turn records** in `voiceSessions` have an `expiresAt` field but are not deleted automatically. Add a Firestore TTL policy on that field for a live project.
 - **The browser microphone needs a secure context** (HTTPS or `localhost`). Phones opening the plain-HTTP LAN address can use everything except the mic; the typed-command box still works.
 - **Chrome's speech recognition** sends audio to Google's speech service. The demo-mode sheet discloses this. BoloCart itself stores no audio.
 - **Rate limits are in-memory and per instance.** Running several app instances needs a shared store such as Redis. On Vercel, several function instances can run at once, so limits are approximate there.
-- **Offline support is limited to drafts**, as the PRD intends (online-first). Sending, review, finalization and live voice need connectivity. Prices on an offline draft are provisional until synced. If the owner changes a draft while a helper is offline, the queued edits are replayed against the latest version. Edits to lines that no longer exist are reported, not silently merged.
+- **Offline support is limited to drafts**, as the PRD intends (online-first). Sending, review, finalization and voice need connectivity. Prices on an offline draft are provisional until synced. If the owner changes a draft while a helper is offline, the queued edits are replayed against the latest version. Edits to lines that no longer exist are reported, not silently merged.
 - **Concurrency:** stock lives on each product document. Many simultaneous sales of one SKU contend on that document. Firestore transactions keep it correct; a sharded counter would be needed at much larger scale.
 - **Receipt numbers** are sequential per store and allocated inside the finalize transaction on the store document (a contention point at very high volume).
 - **Emulator data persistence** relies on export-on-exit. A hard kill of the emulator container (instead of `docker compose stop` / `down`) loses changes since the last clean stop. The seed is then recreated.
-- **Fonts and icons** are self-hosted; there are no external runtime dependencies besides Firebase and, when configured, Bolna.
+- **Fonts and icons** are self-hosted; there are no external runtime dependencies besides Firebase and, when switched on, Sarvam.

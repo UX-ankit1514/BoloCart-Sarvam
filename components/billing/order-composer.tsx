@@ -6,10 +6,12 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { doc, getDocFromServer } from "firebase/firestore";
-import { CheckCircle2, CircleSlash, Plus, RotateCcw, Send, ShoppingBasket } from "lucide-react";
+import { CheckCircle2, CircleSlash, Keyboard, Plus, RotateCcw } from "lucide-react";
 import { applyOrderActions, type ActionBatchResult, type OrderAction } from "@/lib/domain/order-actions";
+import { LANGUAGE_INFO } from "@/lib/domain/languages";
 import { parseTranscript } from "@/lib/domain/voice-parser";
 import { estimateDraftTotal } from "@/lib/domain/pricing";
+import { formatPaise } from "@/lib/domain/money";
 import type { HistoryEntry, OrderLine } from "@/lib/domain/types";
 import { api, ApiError, errorMessage } from "@/lib/client/api";
 import { useCatalog } from "@/lib/client/catalog";
@@ -19,10 +21,12 @@ import { useDocLive } from "@/lib/client/hooks";
 import { newId } from "@/lib/client/ids";
 import { localStore } from "@/lib/client/local-store";
 import type { OrderView } from "@/lib/client/types";
-import { Splash, useOnline, useSession, useToast } from "@/components/providers";
-import { Banner, Button, Card, EmptyState, LinkButton, Money, Sheet, StatusTag } from "@/components/ui";
-import { VoicePanel } from "@/components/voice/voice-panel";
-import { LineCard } from "./line-card";
+import { Splash, useSession, useToast } from "@/components/providers";
+import { Banner, Button, Card, LinkButton, Money, Sheet, StatusTag } from "@/components/ui";
+import { useVoice } from "@/components/voice/use-voice";
+import { ChangeStrip, LanguageChip, TypeSheet, VoiceDock, VoiceHero } from "@/components/voice/voice-controls";
+import { feedbackFromTurn, rowNotes, revealChange, type Feedback } from "@/components/voice/feedback";
+import { LineList, LineRow } from "./line-row";
 import { ProductPicker } from "./product-picker";
 
 interface LocalDraft {
@@ -34,12 +38,11 @@ interface LocalDraft {
   pendingSubmit: { submissionId: string } | null;
 }
 
-const EXAMPLES = ["aadha kilo chawal aur ek Diet Coke", "do packet 70 gram wali Maggi", "Aadha kilo dal, sau rupaye kilo", "chawal hata do", "total kitna hua"];
+const EXAMPLES = ["aadha kilo chawal aur ek Diet Coke", "do packet 70 gram wali Maggi", "Maggi ek kar do", "chawal hata do"];
 
 function Composer({ mode }: { mode: "helper" | "owner" }) {
   const session = useSession();
   const toast = useToast();
-  const online = useOnline();
   const router = useRouter();
   const params = useSearchParams();
   const prefix = session.localPrefix;
@@ -53,8 +56,12 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
   const [sendState, setSendState] = useState<"idle" | "sending" | "waiting" | "sent">("idle");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [lastResult, setLastResult] = useState<ActionBatchResult | null>(null);
+  const [feedback, setFeedback] = useState<(Feedback & { revision: number | null }) | null>(null);
+  const [typing, setTyping] = useState<string | null>(null);
+  const [findFor, setFindFor] = useState<string | null>(null);
   const flushing = useRef(false);
+  /** Latest revision this phone was told about; can be a moment ahead of the live listener. */
+  const known = useRef(0);
 
   const orderId = local?.orderId ?? null;
   const live = useDocLive<OrderView>(orderId && local?.created ? `stores/${session.storeId}/orders/${orderId}` : null);
@@ -62,6 +69,7 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
   const serverRef = useRef<OrderView | null>(null);
   useEffect(() => {
     serverRef.current = server;
+    if (server) known.current = Math.max(known.current, server.revision);
   }, [server]);
 
   const save = useCallback(
@@ -98,9 +106,10 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
   }, []);
 
   const report = useCallback(
-    (result: ActionBatchResult | null, offline = false) => {
+    (result: ActionBatchResult | null, revision: number | null, offline = false) => {
       if (!result) return;
-      setLastResult(result);
+      if (revision) known.current = Math.max(known.current, revision);
+      if (result.changes.length || result.undone) setFeedback({ result, revision });
       const msg = result.errors[0]?.message ?? result.messages[result.messages.length - 1];
       if (result.errors.length && !result.applied_items) toast.show(msg ?? "Nothing changed", "error");
       else if (offline) toast.show("Saved on this device · will sync when online", "info");
@@ -116,7 +125,8 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
     }
     if (!d.created) {
       try {
-        await api("/api/orders", { body: { orderId: d.orderId } });
+        const made = await api<{ revision: number }>("/api/orders", { body: { orderId: d.orderId } });
+        known.current = Math.max(known.current, made.revision);
         d = { ...localRef.current!, created: true };
         await save(d);
       } catch (e) {
@@ -204,7 +214,7 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
   }, [loaded, flush]);
 
   const dispatch = useCallback(
-    async (actions: OrderAction[]): Promise<ActionBatchResult | null> => {
+    async (actions: OrderAction[], expectedRevision?: number | null): Promise<ActionBatchResult | null> => {
       setBusy(true);
       try {
         await ensureOrder();
@@ -213,12 +223,12 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
         const actionId = newId();
         if (d.created && navigator.onLine && d.queue.length === 0) {
           try {
-            const res = await api<{ result: ActionBatchResult | null }>(`/api/orders/${d.orderId}`, { method: "PATCH", body: { actionId, actions } });
-            report(res.result);
+            const res = await api<{ result: ActionBatchResult | null; revision: number }>(`/api/orders/${d.orderId}`, { method: "PATCH", body: { actionId, actions, ...(expectedRevision ? { expectedRevision } : {}) } });
+            report(res.result, res.revision);
             return res.result;
           } catch (e) {
             if (!(e instanceof ApiError && e.isNetwork)) {
-              toast.show(errorMessage(e), "error");
+              toast.show(e instanceof ApiError && e.code === "REVISION_CONFLICT" ? "The list changed since then, so nothing was undone." : errorMessage(e), "error");
               return null;
             }
           }
@@ -233,7 +243,7 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
           reviewAllowed: false,
         });
         await save({ ...localRef.current!, items: out.state.items, history: out.state.history, queue: [...localRef.current!.queue, { actionId, actions }] });
-        report(out.result, true);
+        report(out.result, null, true);
         return out.result;
       } catch (e) {
         toast.show(errorMessage(e), "error");
@@ -251,15 +261,14 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
       const d = localRef.current!;
       if (navigator.onLine && d.created && d.queue.length === 0) {
         try {
-          const res = await api<{ result: ActionBatchResult | null; message?: string }>("/api/voice/transcript", {
+          const res = await api<{ result: ActionBatchResult | null; revision?: number; message?: string }>("/api/voice/transcript", {
             body: { target: "order", targetId: id, transcript: text, actionId: newId(), source },
           });
-          if (!res.result) {
-            toast.show(res.message ?? "No items found in that command", "info");
-            return { unresolved: false };
-          }
-          report(res.result);
-          return { unresolved: res.result.unresolved_items.length > 0 };
+          if (!res.result) throw new ApiError("VALIDATION_FAILED", res.message ?? "No items found in that", 422);
+          const total = !res.result.changes.length && !res.result.undone && !res.result.errors.length;
+          if (total) toast.show(`Total so far: ${formatPaise(res.result.current_total_paise)}`, "info");
+          report(res.result, res.revision ?? null);
+          return;
         } catch (e) {
           if (!(e instanceof ApiError && e.isNetwork)) {
             toast.show(errorMessage(e), "error");
@@ -270,11 +279,10 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
       // Offline typed command: the same deterministic parser runs on the device.
       const parsed = parseTranscript(text);
       if (!parsed.actions.length) {
-        toast.show("No items found in that command", "info");
-        return { unresolved: false };
+        toast.show("No items found in that. Try again or pick items.", "error");
+        throw new Error("no items");
       }
-      const r = await dispatch(parsed.actions);
-      return { unresolved: Boolean(r?.unresolved_items.length) };
+      await dispatch(parsed.actions);
     },
     [dispatch, ensureOrder, report, toast],
   );
@@ -305,12 +313,34 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
     await flush();
   }
 
+  const voice = useVoice({
+    kind: "order",
+    prepare: async () => {
+      const id = await ensureOrder();
+      if (localRef.current?.queue.length) await flush();
+      if (!localRef.current?.created || localRef.current.queue.length) throw new ApiError("NETWORK", "Offline", 0);
+      if (!known.current) known.current = (await getDocFromServer(doc(clientDb(), `stores/${session.storeId}/orders/${id}`))).get("revision") as number;
+      return { id, revision: known.current };
+    },
+    onResult: (turn) => {
+      known.current = Math.max(known.current, turn.revision);
+      if (turn.result) setFeedback({ ...feedbackFromTurn(turn, turn.result), revision: turn.revision });
+    },
+    onTranscript: (text) => onTranscript(text, "browser-speech"),
+  });
+
+  // Bring the line that needs an answer (or just changed) into view above the voice bar.
+  useEffect(() => {
+    if (feedback) revealChange(feedback.result);
+  }, [feedback]);
+
   async function startNew() {
     await localStore.del(pointerKey);
     localRef.current = null;
     setLocal(null);
+    known.current = 0;
     setSendState("idle");
-    setLastResult(null);
+    setFeedback(null);
     router.replace(mode === "owner" ? "/owner/orders/new" : "/helper");
   }
 
@@ -369,8 +399,23 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
     );
   }
 
+  const empty = view.items.length === 0;
+  const notes = rowNotes(feedback?.result);
+  const hint =
+    sendState === "waiting"
+      ? "Waiting to sync"
+      : sendState === "sending"
+        ? "Sending…"
+        : !view.synced
+          ? "Saved on this phone"
+          : unresolvedCount
+            ? `${unresolvedCount} ${unresolvedCount > 1 ? "questions" : "question"}`
+            : pendingProposals
+              ? "Price needs approval"
+              : `${view.items.length} ${view.items.length === 1 ? "item" : "items"}`;
+
   return (
-    <div className="flex flex-col gap-4 px-5">
+    <div className="flex flex-1 flex-col gap-4 px-5">
       {status === "RETURNED_FOR_CORRECTION" && (
         <Banner tone="warn" icon={<RotateCcw className="mt-0.5 size-4 shrink-0" aria-hidden />}>
           Returned by the owner{server?.returnNote ? `: “${server.returnNote}”` : ""}. Fix the order and send it again.
@@ -378,88 +423,57 @@ function Composer({ mode }: { mode: "helper" | "owner" }) {
       )}
       {live.error && local?.created && <Banner tone="error">{live.error}</Banner>}
 
-      <Card className="pt-6">
-        <VoicePanel
-          target="order"
-          ensureTarget={async () => {
-            const id = await ensureOrder();
-            if (!localRef.current?.created) throw new ApiError("NETWORK", "Offline", 0);
-            return id;
-          }}
-          onTranscript={onTranscript}
-          disabled={!online}
-          disabledReason="Voice needs a connection. Type commands or add items manually — they're saved on this device."
-          lastHeard={server?.lastHeard?.text ?? null}
-          examples={EXAMPLES}
-        />
-      </Card>
+      {empty ? (
+        <VoiceHero voice={voice} noun="order" example={LANGUAGE_INFO[voice.prefs.input === "auto" ? "hinglish" : voice.prefs.input].example} onType={(t) => setTyping(t ?? "")} onPick={() => setPickerOpen(true)} />
+      ) : (
+        <>
+          <section aria-labelledby="draft-heading" className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <h2 id="draft-heading" className="text-headline font-semibold">
+                {server ? `Order ${orderNo(server.orderNumber)}` : "Current order"}
+              </h2>
+              <div className="flex">
+                <Button variant="ghost" size="sm" className="whitespace-nowrap px-2.5" icon={<Keyboard className="size-4" aria-hidden />} onClick={() => setTyping("")}>Type</Button>
+                <Button variant="ghost" size="sm" className="whitespace-nowrap px-2.5" icon={<Plus className="size-4" aria-hidden />} onClick={() => setPickerOpen(true)}>Add item</Button>
+              </div>
+            </div>
+            <LineList label="Order items">
+              {view.items.map((line) => (
+                <LineRow key={line.lineId} line={line} mode="draft" role={session.role ?? "HELPER"} busy={busy} changed={notes.get(line.lineId)} onAction={(a) => {
+                  voice.hush(); // answered by tap: stop asking
+                  void dispatch(a);
+                }} onFind={() => setFindFor(line.lineId)} />
+              ))}
+            </LineList>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <LanguageChip voice={voice} />
+              <Button variant="ghost" size="sm" className="px-3 text-coral-text" onClick={() => setCancelOpen(true)}>Cancel order</Button>
+            </div>
+          </section>
 
-      <section aria-labelledby="draft-heading" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 id="draft-heading" className="text-title-3 font-semibold">
-            {server ? `Order ${orderNo(server.orderNumber)}` : "Current order"}
-          </h2>
-          <Button variant="soft" size="sm" icon={<Plus className="size-4" aria-hidden />} onClick={() => setPickerOpen(true)}>
-            Add item
-          </Button>
-        </div>
-        {lastResult && lastResult.messages.length > 0 && (
-          <p className="text-body-sm text-ink-soft" aria-live="polite">
-            {lastResult.messages.slice(-3).join(" · ")}
-          </p>
-        )}
-        {view.items.length === 0 ? (
-          <EmptyState icon={<ShoppingBasket className="size-6" aria-hidden />} title="No items yet" body="Speak the customer's list, type a command, or add items manually." />
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {view.items.map((line) => (
-              <LineCard key={line.lineId} line={line} mode="draft" role={session.role ?? "HELPER"} busy={busy} onAction={(a) => void dispatch(a)} />
-            ))}
-          </ul>
-        )}
-        {view.items.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" size="sm" disabled={busy || !(server?.history?.length || local?.history.length)} onClick={() => void dispatch([{ type: "undo" }])}>
-              Undo last change
-            </Button>
-            <Button variant="ghost" size="sm" className="text-coral-text" onClick={() => setCancelOpen(true)}>
-              Cancel order
-            </Button>
-          </div>
-        )}
-      </section>
-
-      {/* Bottom action bar */}
-      <div className="sticky bottom-[calc(var(--dock-height)+24px+env(safe-area-inset-bottom,0px))] z-20 rounded-card border border-hairline bg-surface/95 p-4 shadow-lg backdrop-blur-xl">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-caption text-muted">Estimated total</p>
-            <Money paise={estimate} className="text-price font-bold" />
-            <p className="text-caption text-muted" aria-live="polite">
-              {sendState === "waiting"
-                ? "Waiting to sync — will send when online"
-                : sendState === "sending"
-                  ? "Sending…"
-                  : !view.synced
-                    ? "Saved on this device"
-                    : unresolvedCount
-                      ? `${unresolvedCount} ${unresolvedCount > 1 ? "items need" : "item needs"} attention`
-                      : pendingProposals
-                        ? "Price proposal needs owner approval"
-                        : "Catalog prices · owner confirms the bill"}
-            </p>
-          </div>
-          <Button
-            onClick={() => void send()}
-            loading={sendState === "sending"}
-            disabled={!view.items.length || busy || sendState === "sending"}
-            icon={mode === "helper" ? <Send className="size-4" aria-hidden /> : undefined}
+          <div className="dock-spacer" />
+          <VoiceDock
+            voice={voice}
+            onType={(t) => setTyping(t ?? "")}
+            above={feedback && <ChangeStrip feedback={feedback} voice={voice} busy={busy} onUndo={feedback.result.undone || !feedback.result.changes.length ? undefined : () => void dispatch([{ type: "undo" }], feedback.revision)} />}
           >
-            {sendState === "waiting" ? "Retry send" : mode === "helper" ? "Send to owner" : "Review & bill"}
-          </Button>
-        </div>
-      </div>
+            <div className="min-w-min flex-[999]">
+              <p className="sr-only">Estimated total</p>
+              <Money paise={estimate} className="block text-title-2 font-bold" />
+              <p className={unresolvedCount || pendingProposals || !view.synced ? "text-caption font-semibold text-sun-text" : "text-caption text-muted"} aria-live="polite">{hint}</p>
+            </div>
+            <Button className="min-h-14 flex-[1_0_auto] px-4" onClick={() => void send()} loading={sendState === "sending"} disabled={busy || sendState === "sending"}>
+              {sendState === "waiting" ? "Retry send" : mode === "helper" ? "Send to owner" : "Review & bill"}
+            </Button>
+          </VoiceDock>
+        </>
+      )}
 
+      <TypeSheet open={typing !== null} initial={typing ?? ""} examples={EXAMPLES} onClose={() => setTyping(null)} onSubmit={async (text) => {
+        voice.clearProblem();
+        await onTranscript(text, "typed");
+      }} />
+      <ProductPicker open={findFor !== null} onClose={() => setFindFor(null)} catalog={catalog} cached={cached} onPick={(productId) => void dispatch([{ type: "resolve_clarification", lineId: findFor!, productId }])} />
       <ProductPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}

@@ -1,4 +1,5 @@
 import { FieldValue, Timestamp, type DocumentData, type Transaction } from "firebase-admin/firestore";
+import type { ActionBatchResult } from "@/lib/domain/order-actions";
 import type { CatalogProduct, OrderLine, OrderStatus, PaymentMethod, PaymentStatus, Product, Role, HistoryEntry } from "@/lib/domain/types";
 import { estimateDraftTotal } from "@/lib/domain/pricing";
 import { adminDb } from "../firebase-admin";
@@ -77,6 +78,12 @@ export interface OrderDoc {
   lastHeard: { text: string; source: string; at: Timestamp } | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+/** Ties an edit to a voice turn: `check` may refuse it, `commit` records the outcome, both inside the draft's transaction. */
+export interface DraftBinding {
+  check: (tx: Transaction) => Promise<void>;
+  commit: (tx: Transaction, applied: { result: ActionBatchResult; items: OrderLine[]; revision: number }) => void;
 }
 
 export interface InvoiceItemSnapshot {

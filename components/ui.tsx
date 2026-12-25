@@ -10,7 +10,8 @@ import { formatPaise } from "@/lib/domain/money";
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
 
-type Variant = "primary" | "night" | "outline" | "ghost" | "danger" | "soft";
+/** `stock` marks the one action that adds goods to the shelf, so it is never mistaken for billing. */
+type Variant = "primary" | "night" | "outline" | "ghost" | "danger" | "soft" | "stock";
 type Size = "lg" | "md" | "sm";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -28,11 +29,12 @@ const VARIANTS: Record<Variant, string> = {
   ghost: "bg-transparent text-action hover:bg-sky-50",
   danger: "bg-coral-soft text-coral-text hover:brightness-95",
   soft: "bg-sky-100 text-sky-800 hover:brightness-97",
+  stock: "bg-meadow-text text-white shadow-sm hover:brightness-95",
 };
 const SIZES: Record<Size, string> = {
-  lg: "h-[52px] px-6 text-label",
-  md: "h-11 px-5 text-label",
-  sm: "h-9 px-4 text-body-sm",
+  lg: "min-h-[52px] px-6 text-label",
+  md: "min-h-11 px-5 text-label",
+  sm: "min-h-11 px-4 text-body-sm",
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -60,13 +62,15 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   );
 });
 
-export function IconButton({ label, children, className, badge, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; badge?: boolean }) {
+/** `plain` drops the box for icons that sit inside another control or row. The 44 px target stays. */
+export function IconButton({ label, children, className, badge, plain, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; badge?: boolean; plain?: boolean }) {
   return (
     <button
       aria-label={label}
       title={label}
       className={cx(
-        "relative inline-flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-hairline bg-surface text-ink shadow-xs transition active:scale-[0.97] hover:bg-surface-soft",
+        "relative inline-flex size-11 shrink-0 items-center justify-center rounded-[14px] text-ink transition-[transform,background-color] duration-150 active:scale-[0.97] hover:bg-surface-soft disabled:opacity-50",
+        !plain && "border border-hairline bg-surface shadow-xs",
         className,
       )}
       {...rest}
@@ -194,7 +198,7 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
         <div className="sheet-in flex max-h-[88dvh] flex-col rounded-t-[32px] bg-surface shadow-lg sm:rounded-[32px]">
           <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-5">
             <h2 className="text-title-3 font-semibold">{title}</h2>
-            <IconButton label="Close" onClick={onClose} className="size-10">
+            <IconButton label="Close" onClick={onClose} >
               <X className="size-5" />
             </IconButton>
           </div>
@@ -247,7 +251,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            "h-9 flex-1 rounded-full px-3 text-body-sm font-semibold transition",
+            "min-h-11 flex-1 rounded-full px-3 text-body-sm font-semibold transition-colors",
             value === o.value ? "bg-surface text-action shadow-xs" : "text-ink-soft",
           )}
         >

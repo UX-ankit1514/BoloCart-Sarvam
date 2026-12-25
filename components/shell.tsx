@@ -76,9 +76,9 @@ export function Dock({ role }: { role: Role }) {
 export function AppShell({ role, children }: { role: Role; children: ReactNode }) {
   return (
     <RoleGate role={role}>
-      <div className="min-h-dvh pb-dock">
+      <div className="flex min-h-dvh flex-col pb-dock">
         <SystemBanners />
-        <div className="mx-auto w-full max-w-[560px]">{children}</div>
+        <main className="mx-auto flex w-full max-w-[560px] flex-1 flex-col">{children}</main>
       </div>
       <Dock role={role} />
     </RoleGate>
@@ -132,7 +132,7 @@ export function PageHeader({
           )}
           <div className="min-w-0">
             {eyebrow && <p className="truncate text-body-sm text-muted">{eyebrow}</p>}
-            <h1 className="truncate text-title-2 font-semibold">{title}</h1>
+            <h1 className="text-title-2 font-semibold [overflow-wrap:anywhere]">{title}</h1>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -148,23 +148,25 @@ export function PageHeader({
 export function DemoBadge() {
   const cfg = useConfig();
   const [open, setOpen] = useState(false);
-  if (cfg.mode !== "demo" && cfg.voice.provider === "bolna") return null;
+  if (cfg.mode !== "demo" && cfg.voice.provider === "sarvam") return null;
   return (
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex h-8 items-center gap-1 rounded-full bg-sun-soft px-3 text-caption font-semibold text-sun-text active:scale-[0.97]"
+        className="inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-caption font-semibold text-sun-text active:scale-[0.97]"
         aria-haspopup="dialog"
       >
-        <FlaskConical className="size-3.5" aria-hidden />
-        {cfg.mode === "demo" ? "Demo mode" : "Demo voice"}
+        <span className="inline-flex h-8 items-center gap-1 rounded-full bg-sun-soft px-3">
+          <FlaskConical className="size-3.5" aria-hidden />
+          <span>Demo<span className="max-[379px]:sr-only">{cfg.mode === "demo" ? " mode" : " voice"}</span></span>
+        </span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="What's real in this mode">
         <div className="flex flex-col gap-3 text-body-sm text-ink-soft">
           {cfg.mode === "demo" ? (
             <>
               <p>
-                <b className="text-ink">Data:</b> local Firebase Auth and Firestore <b>emulators</b> with a synthetic store, synthetic accounts and an illustrative catalog. Nothing leaves this machine except browser speech recognition (below).
+                <b className="text-ink">Data:</b> local Firebase Auth and Firestore <b>emulators</b> with a synthetic store, synthetic accounts and an illustrative catalog. Orders, stock and accounts never leave this machine.
               </p>
               <p>
                 <b className="text-ink">Real:</b> sign-in, roles, live owner–helper sync, server-side bill calculation, atomic finalization and inventory deduction, low-stock alerts, receipts.
@@ -177,11 +179,15 @@ export function DemoBadge() {
           )}
           {cfg.voice.provider === "browser" ? (
             <p>
-              <b className="text-ink">Voice:</b> <b>Demo voice</b> — your browser&apos;s speech recognition (Chrome sends audio to its own speech service) turns speech into text, then a <b>rule-based parser (no AI)</b> on our server extracts items. Live AI voice (Bolna) is off because its credentials are not configured.
+              <b className="text-ink">Voice:</b> <b>Demo voice</b>. Your browser&apos;s own speech recognition turns speech into text (Chrome sends that audio to Google), then a <b>rule-based parser (no AI)</b> finds the items. Sarvam voice is off on this server.
+            </p>
+          ) : cfg.voice.fixture ? (
+            <p>
+              <b className="text-ink">Voice:</b> <b>test fixture</b>. The microphone and the app are real, but the answers are scripted by a local test server. This is not Sarvam.
             </p>
           ) : (
             <p>
-              <b className="text-ink">Voice:</b> live Bolna voice agent (speech-to-text, language model and speech) calling our authorized backend tools.
+              <b className="text-ink">Voice:</b> <b>live Sarvam</b>. Each recording goes to Saaras for recognition, the text and your product names go to Sarvam 105B, and short replies are spoken by Bulbul. BoloCart does not keep the recording.
             </p>
           )}
           <p>

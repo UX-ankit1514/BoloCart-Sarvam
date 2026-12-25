@@ -3,7 +3,7 @@ import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { collection, query } from "firebase/firestore";
-import { ChevronRight, Mic, PackageOpen, Plus, Search } from "lucide-react";
+import { ChevronRight, PackageOpen, PackagePlus, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/shell";
 import { useSession } from "@/components/providers";
 import { cx, EmptyState, LinkButton, Skeleton, Tag } from "@/components/ui";
@@ -35,7 +35,7 @@ function Inventory() {
     <>
       <PageHeader sky title="Inventory" eyebrow={`${data.length} products`}>
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <LinkButton href="/owner/inventory/receive" icon={<Mic className="size-4" aria-hidden />} size="md">
+          <LinkButton href="/owner/inventory/receive" variant="stock" icon={<PackagePlus className="size-4" aria-hidden />} size="md">
             Receive stock
           </LinkButton>
           <LinkButton href="/owner/inventory/new" variant="outline" icon={<Plus className="size-4" aria-hidden />} size="md">
@@ -49,11 +49,11 @@ function Inventory() {
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" aria-label="Search products" className="h-[52px] w-full rounded-md bg-surface pl-12 pr-4 text-body shadow-xs" />
         </div>
         <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]" aria-label="Categories">
-          <button onClick={() => setLowOnly((v) => !v)} aria-pressed={lowOnly} className={cx("h-9 shrink-0 rounded-full px-4 text-body-sm font-semibold", lowOnly ? "bg-ember-soft text-ember-text" : "border border-control bg-surface text-ink-soft")}>
+          <button onClick={() => setLowOnly((v) => !v)} aria-pressed={lowOnly} className={cx("min-h-11 shrink-0 rounded-full px-4 text-body-sm font-semibold", lowOnly ? "bg-ember-soft text-ember-text" : "border border-control bg-surface text-ink-soft")}>
             Low stock · {lowCount}
           </button>
           {categories.map((c) => (
-            <button key={c} onClick={() => setCategory(c)} aria-pressed={category === c} className={cx("h-9 shrink-0 rounded-full px-4 text-body-sm font-semibold", category === c ? "bg-sky-100 text-action" : "border border-control bg-surface text-ink-soft")}>
+            <button key={c} onClick={() => setCategory(c)} aria-pressed={category === c} className={cx("min-h-11 shrink-0 rounded-full px-4 text-body-sm font-semibold", category === c ? "bg-sky-100 text-action" : "border border-control bg-surface text-ink-soft")}>
               {c}
             </button>
           ))}

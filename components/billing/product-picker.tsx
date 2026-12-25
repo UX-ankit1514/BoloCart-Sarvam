@@ -13,13 +13,16 @@ export function ProductPicker({
   catalog,
   cached,
   onAdd,
+  onPick,
   showPrices = true,
 }: {
   open: boolean;
   onClose: () => void;
   catalog: CatalogProduct[];
   cached?: boolean;
-  onAdd: (productId: string, quantity: number, unit: SpokenUnit | null) => void;
+  onAdd?: (productId: string, quantity: number, unit: SpokenUnit | null) => void;
+  /** Only choose a product (to match a line that already has a quantity). */
+  onPick?: (productId: string) => void;
   showPrices?: boolean;
 }) {
   const [q, setQ] = useState("");
@@ -36,6 +39,10 @@ export function ProductPicker({
   };
 
   const pick = (p: CatalogProduct) => {
+    if (onPick) {
+      onPick(p.productId);
+      return close();
+    }
     setPicked(p);
     if (p.baseUnit === "g") {
       setUnit("kg");
@@ -56,7 +63,7 @@ export function ProductPicker({
     <Sheet
       open={open}
       onClose={close}
-      title={picked ? productLabel(picked) : "Add item manually"}
+      title={picked ? productLabel(picked) : onPick ? "Find the product" : "Add item"}
       footer={
         picked ? (
           <div className="flex gap-2">
@@ -67,11 +74,11 @@ export function ProductPicker({
               block
               disabled={!valid}
               onClick={() => {
-                onAdd(picked.productId, num, picked.baseUnit === "unit" ? null : unit);
+                onAdd?.(picked.productId, num, picked.baseUnit === "unit" ? null : unit);
                 close();
               }}
             >
-              Add to order
+              Add item
             </Button>
           </div>
         ) : undefined

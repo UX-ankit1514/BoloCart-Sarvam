@@ -10,7 +10,7 @@ import { formatQuantity } from "@/lib/domain/units";
 import { adminDb } from "../firebase-admin";
 import { AppError, forbidden, notFound } from "../errors";
 import type { MemberContext } from "../auth";
-import { audit, bumpUsage, col, invalidateCatalog, loadCatalog, orderSummaryFields, productFromDoc, storeRef, toCatalogProduct, type InvoiceDoc, type OrderDoc } from "./common";
+import { audit, bumpUsage, col, invalidateCatalog, loadCatalog, orderSummaryFields, productFromDoc, storeRef, toCatalogProduct, type DraftBinding, type InvoiceDoc, type OrderDoc } from "./common";
 import { movementDoc } from "./inventory";
 import { istDate, receiptNumber } from "../util";
 import type { finalizeSchema, voidSchema } from "@/lib/validation/schemas";
@@ -31,7 +31,7 @@ export async function createDraft(ctx: MemberContext, orderId: string) {
     if (snap.exists) {
       const existing = snap.data() as OrderDoc;
       if (existing.createdBy !== ctx.uid) throw notFound("Order");
-      return { orderId, orderNumber: existing.orderNumber, created: false };
+      return { orderId, orderNumber: existing.orderNumber, revision: existing.revision, created: false };
     }
     const orderNumber = (store.get("nextOrderNumber") as number | undefined) ?? 1;
     const ts = Timestamp.now();
@@ -63,7 +63,7 @@ export async function createDraft(ctx: MemberContext, orderId: string) {
     };
     tx.set(ref, doc);
     tx.update(storeRef(ctx.storeId), { nextOrderNumber: orderNumber + 1 });
-    return { orderId, orderNumber, created: true };
+    return { orderId, orderNumber, revision: 1, created: true };
   });
 }
 
@@ -72,6 +72,7 @@ export async function applyActions(
   orderId: string,
   batch: { actionId: string; expectedRevision?: number; actions: OrderAction[] },
   heard?: { text: string; source: string },
+  binding?: DraftBinding,
 ) {
   const catalog = (await loadCatalog(ctx.storeId)).map(toCatalogProduct);
   const db = adminDb();
@@ -80,8 +81,9 @@ export async function applyActions(
     const snap = await tx.get(ref);
     const order = assertVisible(snap.data() as OrderDoc | undefined, ctx);
     if (order.appliedActionIds.includes(batch.actionId)) {
-      return { order, result: null, replayed: true };
+      return { order, result: null, replayed: true, revision: order.revision };
     }
+    await binding?.check(tx);
     const readOnly = batch.actions.every((a) => a.type === "get_summary");
     if (!readOnly && !canEditLines(order, ctx.actor)) {
       throw new AppError("INVALID_STATE", order.status === "PENDING_REVIEW" ? "This order was sent to the owner and can no longer be edited" : "This order can no longer be edited");
@@ -97,6 +99,7 @@ export async function applyActions(
       actor: ctx.actor,
       actionId: batch.actionId,
       reviewAllowed: canReview(order, ctx.actor),
+      pricesNeedApproval: Boolean(binding),
     });
     const ts = Timestamp.now();
     const next: Partial<OrderDoc> = {
@@ -120,7 +123,8 @@ export async function applyActions(
         details: { decisions: overrideDecisions.map((a) => a.type) },
       });
     }
-    return { order: { ...order, ...next } as OrderDoc, result: outcome.result, replayed: false };
+    binding?.commit(tx, { result: outcome.result, items: outcome.state.items, revision: next.revision! });
+    return { order: { ...order, ...next } as OrderDoc, result: outcome.result, replayed: false, revision: next.revision! };
   });
 }
 

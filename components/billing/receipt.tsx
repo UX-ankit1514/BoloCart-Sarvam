@@ -36,7 +36,7 @@ export function ReceiptCard({ invoice }: { invoice: InvoiceView }) {
           {invoice.itemSnapshots.map((s) => (
             <tr key={s.lineId} className="align-top">
               <td className="py-1.5 pr-2">
-                <p className="font-medium">
+                <p className="text-body font-medium [overflow-wrap:anywhere]">
                   {s.name}
                   {s.variant ? ` · ${s.variant}` : ""}
                 </p>
@@ -45,7 +45,7 @@ export function ReceiptCard({ invoice }: { invoice: InvoiceView }) {
                   {s.priceSource === "OVERRIDE" ? " (approved rate)" : ""}
                 </p>
               </td>
-              <td className="tnum py-1.5 text-right font-semibold">{formatPaise(s.amountPaise)}</td>
+              <td className="tnum py-1.5 text-right text-body font-semibold">{formatPaise(s.amountPaise)}</td>
             </tr>
           ))}
         </tbody>

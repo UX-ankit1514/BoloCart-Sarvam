@@ -94,7 +94,7 @@ export default function TeamPage() {
                 <div className="flex flex-col items-end gap-1">
                   <span className={cx("text-body-sm font-semibold", m.status === "ACTIVE" ? "text-meadow-text" : "text-faint")}>{m.status === "ACTIVE" ? "Active" : "Removed"}</span>
                   {m.role === "HELPER" && m.status === "ACTIVE" && (
-                    <button onClick={() => setRemoving(m)} className="text-caption font-semibold text-coral-text underline-offset-2 hover:underline">
+                    <button onClick={() => setRemoving(m)} className="-mr-2 inline-flex min-h-11 items-center px-2 text-body-sm font-semibold text-coral-text underline-offset-2 hover:underline">
                       Remove access
                     </button>
                   )}

@@ -9,7 +9,7 @@ export function proxy() {
   const connect = demo
     ? // Emulators are reached on the page's host at their own ports (http/ws).
       "'self' http: https: ws: wss:"
-    : // Firebase, Google identity endpoints and the Bolna web-call SDK (https/wss).
+    : // Firebase and Google identity endpoints (https/wss). Sarvam is called by the server, never from here.
       "'self' https: wss:";
   const csp = [
     "default-src 'self'",

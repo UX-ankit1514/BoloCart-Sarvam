@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local, untracked video projects (bundled third-party scripts), not part of the app.
+    "video/**",
+    "portfolio-video/**",
   ]),
 ]);
 

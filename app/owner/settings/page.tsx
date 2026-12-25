@@ -11,7 +11,16 @@ interface Usage {
   voiceCommands?: number;
   voiceFailures?: number;
   voiceSecondsEstimated?: number;
+  voiceTokensIn?: number;
+  voiceTokensOut?: number;
+  voiceCharacters?: number;
   billsFinalized?: number;
+}
+
+/** Sarvam's published pay-as-you-go prices in rupees, before GST (checked 25 Dec 2026). */
+const PRICE = { speechPerMinute: 0.49, tokensInPerMillion: 10, tokensOutPerMillion: 25, voicePerThousandChars: 2 };
+function estimatedRupees(u: Usage) {
+  return ((u.voiceSecondsEstimated ?? 0) / 60) * PRICE.speechPerMinute + ((u.voiceTokensIn ?? 0) * PRICE.tokensInPerMillion + (u.voiceTokensOut ?? 0) * PRICE.tokensOutPerMillion) / 1e6 + ((u.voiceCharacters ?? 0) / 1000) * PRICE.voicePerThousandChars;
 }
 
 export default function OwnerSettings() {
@@ -73,13 +82,18 @@ export default function OwnerSettings() {
 
         <Card className="flex flex-col gap-2">
           <p className="flex items-center gap-2 text-headline font-semibold"><Mic className="size-5" aria-hidden /> Voice usage today</p>
-          <p className="text-body-sm text-muted">Provider: {cfg.voice.provider === "bolna" ? "Bolna live AI voice" : "Demo voice (browser speech + rule-based parser)"} · max {cfg.voice.maxSessionSeconds}s per session</p>
+          <p className="text-body-sm text-muted">{cfg.voice.provider === "browser" ? "Demo voice (browser speech + rule-based parser)" : cfg.voice.fixture ? "Test fixture, not live Sarvam" : "Sarvam: Saaras v4, Sarvam 105B, Bulbul v4"} · up to {cfg.voice.maxRecordingSeconds} s per turn</p>
           {usage ? (
             <dl className="grid grid-cols-2 gap-2 text-body-sm">
-              <dt className="text-muted">Voice sessions</dt><dd className="tnum text-right font-semibold">{usage.voiceSessions ?? 0}</dd>
+              <dt className="text-muted">Voice turns</dt><dd className="tnum text-right font-semibold">{usage.voiceSessions ?? 0}</dd>
               <dt className="text-muted">Commands processed</dt><dd className="tnum text-right font-semibold">{usage.voiceCommands ?? 0}</dd>
               <dt className="text-muted">Failed commands</dt><dd className="tnum text-right font-semibold">{usage.voiceFailures ?? 0}</dd>
-              <dt className="text-muted">Live voice seconds (est.)</dt><dd className="tnum text-right font-semibold">{usage.voiceSecondsEstimated ?? 0}</dd>
+              <dt className="text-muted">Seconds recorded</dt><dd className="tnum text-right font-semibold">{usage.voiceSecondsEstimated ?? 0}</dd>
+              {cfg.voice.provider === "sarvam" && !cfg.voice.fixture && (
+                <>
+                  <dt className="text-muted">Estimated cost at list price</dt><dd className="tnum text-right font-semibold">₹{estimatedRupees(usage).toFixed(2)}</dd>
+                </>
+              )}
               <dt className="text-muted">Bills finalized</dt><dd className="tnum text-right font-semibold">{usage.billsFinalized ?? 0}</dd>
             </dl>
           ) : (

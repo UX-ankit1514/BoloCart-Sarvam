@@ -16,13 +16,14 @@
     "test": "vitest run tests/unit",
     "test:watch": "vitest tests/unit",
     "emulators": "npx --yes firebase-tools@15.37.0 emulators:start --project demo-bolocart --only auth,firestore",
-    "test:integration": "npx --yes firebase-tools@15.37.0 emulators:exec --project demo-bolocart --only auth,firestore \"vitest run tests/integration tests/security\"",
+    "test:integration": "npx --yes firebase-tools@15.37.0 emulators:exec --project demo-bolocart --only auth,firestore \"vitest run tests/integration tests/security --fileParallelism\"",
     "test:e2e": "playwright test",
     "dev:demo": "npx --yes firebase-tools@15.37.0 emulators:exec --project demo-bolocart --only auth,firestore --ui \"next dev\"",
-    "bolna:sync-agent": "tsx scripts/bolna-sync-agent.ts"
+    "demo": "node scripts/demo-server.mjs",
+    "voice:fixture": "tsx tests/fixtures/sarvam-server.ts",
+    "voice:check": "tsx tests/live/voice-check.ts"
   },
   "dependencies": {
-    "@bolna/web-call": "3.0.1",
     "@fontsource-variable/inter": "5.3.0",
     "firebase": "13.4.0",
     "firebase-admin": "14.5.1",

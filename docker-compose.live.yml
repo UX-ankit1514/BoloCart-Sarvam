@@ -1,4 +1,4 @@
-# LIVE MODE: real Firebase project (+ optional Bolna voice). Requires a filled .env.
+# LIVE MODE: real Firebase project (+ optional Sarvam voice). Requires a filled .env.
 #   cp .env.example .env   # fill the live values
 #   docker compose -f docker-compose.live.yml up --build
 # Startup validates configuration; the app never falls back to demo mode silently.

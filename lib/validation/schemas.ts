@@ -1,6 +1,8 @@
 // Request and action schemas shared by server routes (and usable on the client).
 // Every external input — including AI/voice output — is validated here first.
 import { z } from "zod";
+import { INPUT_CHOICES, REPLY_STYLES } from "@/lib/domain/languages";
+import { PROPOSAL_OPS } from "@/lib/domain/voice-interpretation";
 
 export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{3,64}$/, "Invalid id");
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -21,6 +23,7 @@ export const itemInputSchema = z.object({
   spoken_rate_paise: paise.nullable().optional(),
   spoken_price_kind: z.enum(["UNIT_RATE", "LINE_TOTAL"]).nullable().optional(),
   rate_unit: spokenUnitSchema.nullable().optional(),
+  candidate_ids: z.array(idSchema).max(12).nullable().optional(),
 });
 
 const lineRef = { lineId: z.string().max(100).nullable().optional(), product_query: z.string().trim().max(80).nullable().optional() };
@@ -158,10 +161,40 @@ export const voiceTranscriptSchema = z.object({
   actionId: idSchema,
   source: z.enum(["browser-speech", "typed"]),
 });
-export const voiceSessionSchema = z.object({
+export const voiceTurnSchema = z.object({
+  turnId: idSchema,
   target: voiceTargetSchema,
   targetId: idSchema,
-  language: z.enum(["hi", "en"]).default("hi"),
+  expectedRevision: z.coerce.number().int().min(0),
+  input: z.enum(INPUT_CHOICES).default("auto"),
+  reply: z.enum(INPUT_CHOICES).default("auto"),
+  /** Why recording ended. Anything but a tap means the last words may be cut in half. */
+  stoppedBy: z.enum(["user", "limit", "interrupted"]).default("user"),
+  /** Language of the previous reply in this conversation; keeps very short answers from switching it. */
+  previousReply: z.enum(REPLY_STYLES).optional(),
+});
+
+// Structured output of the language model. Shape and bounds only: meaning is checked in planActions().
+const nullish = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === "" || v === undefined ? null : v), schema.nullable());
+/** A mistyped key (seen live: "t10" for "c10") is dropped on its own; the spoken words still find the product. */
+const keyOrNull = (pattern: RegExp) => z.preprocess((v) => (typeof v === "string" && pattern.test(v) ? v : null), z.string().nullable());
+export const proposalSchema = z.object({
+  op: z.enum(PROPOSAL_OPS),
+  said: nullish(z.string().max(160)),
+  products: z.preprocess((v) => (Array.isArray(v) ? v.filter((k) => typeof k === "string" && /^c\d{1,4}$/.test(k)).slice(0, 12) : []), z.array(z.string())),
+  line: keyOrNull(/^L\d{1,3}$/),
+  option: keyOrNull(/^[A-Fa-f]$/),
+  quantity: nullish(z.number().min(0).max(100_000)),
+  unit: nullish(spokenUnitSchema),
+  pack_value: nullish(z.number().min(0).max(100_000)),
+  pack_unit: nullish(z.enum(["g", "ml"])),
+  price_rupees: nullish(z.number().min(0).max(100_000)),
+  price_kind: nullish(z.enum(["pack_price", "rate", "line_total"])),
+});
+export const interpretationSchema = z.object({
+  actions: z.array(proposalSchema).max(20),
+  cut_off: z.boolean(),
+  cut_off_text: nullish(z.string().max(300)),
 });
 
 export function unitsPerSellUnit(sellUnit: string): number {

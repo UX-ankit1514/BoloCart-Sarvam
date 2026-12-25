@@ -11,7 +11,7 @@ import { Banner, Button, Field } from "@/components/ui";
 import { clientAuth } from "@/lib/client/firebase";
 
 const DEMO_ACCOUNTS = [
-  { label: "Owner · Ramesh", email: "owner@bolocart.demo" },
+  { label: "Owner · Ramesh", email: "owner@bolocart.demo", main: true },
   { label: "Helper · Rahul", email: "helper1@bolocart.demo" },
   { label: "Helper · Amit", email: "helper2@bolocart.demo" },
   { label: "New helper · Priya (not joined yet)", email: "newhelper@bolocart.demo" },
@@ -54,6 +54,20 @@ export default function LoginPage() {
 
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to bill orders and manage your kirana store.">
+      {cfg.mode === "demo" && (
+        <section aria-labelledby="demo-accounts" className="mb-5 border-b border-hairline pb-5">
+          <h2 id="demo-accounts" className="flex items-center gap-1.5 text-body-sm font-semibold text-sun-text">
+            <FlaskConical className="size-4" aria-hidden /> Demo shop, made-up data
+          </h2>
+          <div className="mt-3 grid grid-cols-1 gap-2">
+            {DEMO_ACCOUNTS.map((a) => (
+              <Button key={a.email} variant={a.main ? "primary" : "outline"} block disabled={busy} onClick={() => void signIn(undefined, { email: a.email, password: "demo1234" })}>
+                Use {a.label}
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
       <div className={emailSignIn ? "mb-4" : undefined}>
         <GoogleSignInButton disabled={busy} divider={emailSignIn} />
       </div>
@@ -62,30 +76,16 @@ export default function LoginPage() {
         <Field label="Email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         {error && <Banner tone="error">{error}</Banner>}
-        <Button type="submit" loading={busy} block disabled={!email || !password}>
+        <Button type="submit" variant="night" loading={busy} block disabled={!email || !password}>
           Sign in
         </Button>
         <p className="text-center text-body-sm text-muted">
           New to BoloCart?{" "}
-          <Link className="font-semibold text-action" href="/register">
+          <Link className="inline-flex min-h-11 items-center font-semibold text-action" href="/register">
             Create an account
           </Link>
         </p>
       </form>}
-      {cfg.mode === "demo" && (
-        <div className="mt-5 border-t border-hairline pt-4">
-          <p className="mb-2 flex items-center gap-1 text-caption font-semibold text-sun-text">
-            <FlaskConical className="size-3.5" aria-hidden /> Demo accounts (synthetic, emulator only · password demo1234)
-          </p>
-          <div className="grid grid-cols-1 gap-2">
-            {DEMO_ACCOUNTS.map((a) => (
-              <Button key={a.email} variant="outline" size="md" disabled={busy} onClick={() => void signIn(undefined, { email: a.email, password: "demo1234" })}>
-                Use {a.label}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
     </AuthLayout>
   );
 }

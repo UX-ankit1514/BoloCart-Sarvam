@@ -1,7 +1,7 @@
-// Demo-mode voice command parser (deterministic, rule-based — NO AI).
-// Turns a Hindi / English / Hinglish transcript into the same OrderAction
-// schema the live LLM agent produces (PRD §17.1), so both paths share the
-// identical server-side validation, catalog resolution and pricing.
+// Typed-command and demo-voice parser (deterministic, rule-based — NO AI).
+// Turns a Hindi / English / Hinglish transcript into the same OrderActions an
+// interpreted Sarvam turn produces, so every path shares the identical
+// server-side validation, catalog resolution and pricing.
 import type { ItemInput, OrderAction } from "./order-actions";
 import type { OverrideKind, PackSize, SpokenUnit } from "./types";
 import { normalizeText, phoneticWord } from "./text";
@@ -79,7 +79,7 @@ const FILLERS = new Set(
     "aaj", "aaye", "aaya", "aayi", "aaye", "mila", "mile", "received", "stock", "naya", "new", "bas", "ok", "okay", "haan",
     "achha", "accha", "theek", "thik", "yaar", "customer", "ko", "se", "for", "with", "liye", "wo", "woh", "yeh", "ye",
     "kya", "na", "abhi", "now", "just", "only", "sirf", "de", "it", "is", "in",
-    // relative "jo" as in "aata jo 60 rupaye kilo hai" (seen in a live Bolna call, 29 Nov 2026)
+    // relative "jo" as in "aata jo 60 rupaye kilo hai" (seen in a live call, 29 Nov 2026)
     "jo",
   ].map(phoneticWord),
 );
@@ -274,6 +274,27 @@ function parseNumberAt(tokens: string[], i: number): { value: number; next: numb
     }
   }
   return { value: value + bonus, next: j };
+}
+
+/** Every number said or written in the text (Hindi/English words or digits), used to check model output. */
+export function numbersInText(text: string): number[] {
+  const tokens = tokenize(text);
+  const out: number[] = [];
+  for (let i = 0; i < tokens.length; ) {
+    const num = parseNumberAt(tokens, i);
+    if (num) out.push(num.value);
+    i = num ? num.next : i + 1;
+  }
+  return out;
+}
+
+/** The product words of a phrase, as spoken, without count and unit: "एक packet पनीर" → "पनीर", "और दो" → null. */
+export function productWordsIn(text: string): string | null {
+  const product = parseClause(tokenize(text)).product;
+  if (!product) return null;
+  const keep = new Set(product.split(" "));
+  const spoken = text.split(/\s+/).filter((w) => normalizeText(w).split(" ").some((n) => keep.has(n)));
+  return spoken.join(" ").replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, "") || product;
 }
 
 function parseClause(tokens: string[]): Clause {

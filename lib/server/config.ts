@@ -2,7 +2,9 @@
 // inlined by the bundler), so one Docker image serves demo and live mode.
 
 export type AppMode = "demo" | "live";
-export type VoiceProvider = "bolna" | "browser";
+export type VoiceProvider = "sarvam" | "browser";
+export const CHAT_MODELS = ["sarvam-105b-conversations", "sarvam-105b"] as const;
+export type ChatModel = (typeof CHAT_MODELS)[number];
 
 const env = (name: string): string | undefined => {
   const value = process.env[name];
@@ -15,6 +17,7 @@ const intEnv = (name: string, fallback: number, min: number, max: number) => {
 };
 
 export const DEMO_PROJECT_ID = "demo-bolocart";
+const SARVAM_BASE_URL = "https://api.sarvam.ai";
 
 export interface ServerConfig {
   mode: AppMode;
@@ -24,11 +27,13 @@ export interface ServerConfig {
   emulators: { firestore?: string; auth?: string };
   voice: {
     provider: VoiceProvider;
-    bolna: { apiKey: string; agentId: string; baseUrl: string; toolSecret: string; callbackBaseUrl?: string } | null;
-    maxSessionSeconds: number;
-    idleTimeoutSeconds: number;
-    dailySessionLimit: number;
+    sarvam: { apiKey: string; baseUrl: string; chatModel: ChatModel; fixture: boolean } | null;
+    maxRecordingSeconds: number;
+    dailyTurnLimit: number;
+    dailySecondsLimit: number;
   };
+  /** Safe to log: explains settings that are present but not used. Never contains values. */
+  notices: string[];
 }
 
 let cached: ServerConfig | null = null;
@@ -67,30 +72,33 @@ export function getServerConfig(): ServerConfig {
     }
   }
 
-  const bolnaKey = env("BOLNA_API_KEY");
-  const bolnaAgent = env("BOLNA_AGENT_ID");
-  const toolSecret = env("BOLNA_TOOL_AUTH_SECRET");
+  // Voice is chosen explicitly. A key on its own never switches on a paid service, and a paid
+  // provider that is misconfigured is an error, not a quiet fallback to something else.
+  const notices: string[] = [];
   const requested = (env("VOICE_PROVIDER") ?? "auto").toLowerCase();
+  const apiKey = env("SARVAM_API_KEY");
   let provider: VoiceProvider = "browser";
-  let bolna: ServerConfig["voice"]["bolna"] = null;
-  const bolnaComplete = Boolean(bolnaKey && bolnaAgent && toolSecret);
-  if (requested === "bolna" || (requested === "auto" && bolnaComplete)) {
-    if (!bolnaComplete) {
-      errors.push("VOICE_PROVIDER=bolna requires BOLNA_API_KEY, BOLNA_AGENT_ID and BOLNA_TOOL_AUTH_SECRET");
-    } else if ((toolSecret ?? "").length < 24) {
-      errors.push("BOLNA_TOOL_AUTH_SECRET must be at least 24 characters");
-    } else {
-      provider = "bolna";
-      bolna = {
-        apiKey: bolnaKey!,
-        agentId: bolnaAgent!,
-        toolSecret: toolSecret!,
-        baseUrl: (env("BOLNA_API_BASE_URL") ?? "https://api.bolna.ai").replace(/\/$/, ""),
-        callbackBaseUrl: env("BOLNA_CALLBACK_BASE_URL"),
-      };
+  let sarvam: ServerConfig["voice"]["sarvam"] = null;
+  if (requested === "sarvam") {
+    const baseUrl = (env("SARVAM_API_BASE_URL") ?? SARVAM_BASE_URL).replace(/\/$/, "");
+    const fixture = isLoopback(baseUrl);
+    const chatModel = env("SARVAM_CHAT_MODEL") ?? CHAT_MODELS[0];
+    if (!apiKey) errors.push("VOICE_PROVIDER=sarvam requires SARVAM_API_KEY");
+    else if (baseUrl !== SARVAM_BASE_URL && !(fixture && mode === "demo")) errors.push("SARVAM_API_BASE_URL may only point to a local test server, and only in demo mode");
+    else if (!(CHAT_MODELS as readonly string[]).includes(chatModel)) errors.push(`SARVAM_CHAT_MODEL must be one of ${CHAT_MODELS.join(", ")}`);
+    else {
+      provider = "sarvam";
+      sarvam = { apiKey, baseUrl, chatModel: chatModel as ChatModel, fixture };
     }
+  } else if (requested === "bolna") {
+    errors.push("VOICE_PROVIDER=bolna is no longer supported. Use sarvam (direct Sarvam APIs) or browser (free demo voice)");
   } else if (requested !== "auto" && requested !== "browser") {
-    errors.push(`VOICE_PROVIDER must be auto, bolna or browser (got "${requested}")`);
+    errors.push(`VOICE_PROVIDER must be sarvam or browser (got "${requested}")`);
+  } else if (apiKey) {
+    notices.push("SARVAM_API_KEY is set but unused: set VOICE_PROVIDER=sarvam to turn on Sarvam voice");
+  }
+  if (["BOLNA_API_KEY", "BOLNA_AGENT_ID", "BOLNA_TOOL_AUTH_SECRET"].some((n) => env(n))) {
+    notices.push("BOLNA_* settings are ignored: the Bolna integration was removed");
   }
 
   cached = {
@@ -101,13 +109,23 @@ export function getServerConfig(): ServerConfig {
     emulators,
     voice: {
       provider,
-      bolna,
-      maxSessionSeconds: intEnv("VOICE_MAX_SESSION_SECONDS", 90, 15, 600),
-      idleTimeoutSeconds: intEnv("VOICE_IDLE_TIMEOUT_SECONDS", 20, 5, 120),
-      dailySessionLimit: intEnv("VOICE_DAILY_SESSION_LIMIT", 100, 1, 10_000),
+      sarvam,
+      // Saaras REST accepts at most 30 s per request; stay clear of the edge.
+      maxRecordingSeconds: intEnv("VOICE_MAX_RECORDING_SECONDS", 25, 5, 28),
+      dailyTurnLimit: intEnv("VOICE_DAILY_TURN_LIMIT", 300, 1, 10_000),
+      dailySecondsLimit: intEnv("VOICE_DAILY_SECONDS_LIMIT", 3600, 30, 86_400),
     },
+    notices,
   };
   return cached;
+}
+
+function isLoopback(url: string): boolean {
+  try {
+    return ["127.0.0.1", "localhost", "[::1]"].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
 }
 
 /** Test hook. */
@@ -120,7 +138,8 @@ export interface PublicConfig {
   configErrors: string[];
   firebase: { apiKey: string; authDomain: string; projectId: string; appId: string };
   emulator: { host: string | null; authPort: number; firestorePort: number } | null;
-  voice: { provider: VoiceProvider; maxSessionSeconds: number; idleTimeoutSeconds: number };
+  /** `fixture` = scripted replies from a local test server, never presented as live Sarvam. */
+  voice: { provider: VoiceProvider; fixture: boolean; maxRecordingSeconds: number };
 }
 
 /** Values safe to send to the browser (Firebase web config is public by design). */
@@ -147,8 +166,8 @@ export function getPublicConfig(): PublicConfig {
       : null,
     voice: {
       provider: cfg.voice.provider,
-      maxSessionSeconds: cfg.voice.maxSessionSeconds,
-      idleTimeoutSeconds: cfg.voice.idleTimeoutSeconds,
+      fixture: Boolean(cfg.voice.sarvam?.fixture),
+      maxRecordingSeconds: cfg.voice.maxRecordingSeconds,
     },
   };
 }

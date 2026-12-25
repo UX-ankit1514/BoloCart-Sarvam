@@ -5,7 +5,7 @@ import { collection, limit, orderBy, query, where } from "firebase/firestore";
 import { AlertCircle, Bell, ChevronRight, Inbox, Mic, Settings } from "lucide-react";
 import { DemoBadge } from "@/components/shell";
 import { useSession, useToast } from "@/components/providers";
-import { EmptyState, IconButton, LinkButton, Money, Sheet, Skeleton, StatusTag } from "@/components/ui";
+import { IconButton, LinkButton, Money, Sheet, Skeleton, StatusTag } from "@/components/ui";
 import { OrderQueueCard } from "@/components/owner/order-card";
 import { clientDb } from "@/lib/client/firebase";
 import { useQueryLive } from "@/lib/client/hooks";
@@ -44,6 +44,9 @@ export default function OwnerHome() {
   const low = useMemo(() => products.data.filter((p) => p.isActive && p.availableStockBaseUnits <= p.lowStockThresholdBaseUnits), [products.data]);
   const unseen = recent.data.some((o) => o.status === "PENDING_REVIEW" && (o.submittedAt ?? 0) > seenAt);
 
+  // Rush hour puts the queue first; a quiet counter puts the mic first.
+  const busyCounter = pending.data.length > 0;
+
   return (
     <>
       <header className="sky-header px-5 pb-5 pt-[calc(20px+env(safe-area-inset-top,0px))]">
@@ -68,39 +71,44 @@ export default function OwnerHome() {
             </IconButton>
           </div>
         </div>
-        <h1 className="mt-1 text-title-1 font-semibold">{istGreeting()}</h1>
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          <Link href="/owner/bills" className="rounded-card border border-hairline bg-surface p-4 shadow-sm active:scale-[0.99]">
-            <p className="text-body-sm text-muted">Today&apos;s sales</p>
-            {invoices.loading ? <Skeleton className="mt-2 h-8 w-24" /> : <Money paise={sales} className="text-price font-bold" />}
-          </Link>
-          <Link href="/owner/bills" className="rounded-card border border-hairline bg-surface p-4 shadow-sm active:scale-[0.99]">
-            <p className="text-body-sm text-muted">Bills generated</p>
-            {invoices.loading ? <Skeleton className="mt-2 h-8 w-12" /> : <p className="tnum text-price font-bold">{active.length}</p>}
-          </Link>
+        <div className="mt-1 flex items-end justify-between gap-3">
+          <h1 className="text-title-2 font-semibold">{busyCounter ? "Orders waiting" : istGreeting()}</h1>
+          {busyCounter && (
+            <span className="rounded-full bg-ember-soft px-3 py-1 text-body-sm font-semibold text-ember-text" role="status">
+              {pending.data.length} pending
+            </span>
+          )}
         </div>
-        <LinkButton href="/owner/orders/new" block className="mt-4" icon={<Mic className="size-5" aria-hidden />}>
-          New voice bill
-        </LinkButton>
+        <Link href="/owner/bills" aria-label="Today's bills" className="mt-3 flex min-h-14 items-center justify-between gap-3 rounded-md border border-hairline bg-surface px-4 py-2 shadow-xs active:scale-[0.99]">
+          <span>
+            <span className="block text-caption text-muted">Today&apos;s sales</span>
+            {invoices.loading ? <Skeleton className="h-6 w-20" /> : <Money paise={sales} className="block text-stat font-bold" />}
+          </span>
+          <span className="text-right">
+            <span className="block text-caption text-muted">Bills</span>
+            {invoices.loading ? <Skeleton className="h-6 w-8" /> : <span className="tnum block text-stat font-bold">{active.length}</span>}
+          </span>
+        </Link>
+        {!busyCounter && (
+          <LinkButton href="/owner/orders/new" block className="mt-4 min-h-16 text-headline" icon={<Mic className="size-6" aria-hidden />}>
+            New voice bill
+          </LinkButton>
+        )}
       </header>
 
       <div className="flex flex-col gap-4 px-5">
         <section aria-labelledby="incoming" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h2 id="incoming" className="text-title-3 font-semibold">
-              Incoming orders
-            </h2>
-            {pending.data.length > 0 && (
-              <span className="rounded-full bg-ember-soft px-3 py-1 text-body-sm font-semibold text-ember-text" aria-live="polite">
-                {pending.data.length} pending
-              </span>
-            )}
-          </div>
+          <h2 id="incoming" className={busyCounter ? "sr-only" : "text-headline font-semibold"}>
+            Incoming orders
+          </h2>
           {pending.error && <p className="text-body-sm text-coral-text">{pending.error}</p>}
           {pending.loading ? (
             <Skeleton className="h-36 rounded-card" />
           ) : pending.data.length === 0 ? (
-            <EmptyState icon={<Inbox className="size-6" aria-hidden />} title="No pending orders" body="Orders your helpers send appear here instantly." />
+            <p className="flex items-center gap-3 rounded-card border border-dashed border-control px-4 py-4 text-body-sm text-muted">
+              <Inbox className="size-5 shrink-0" aria-hidden />
+              Nothing waiting. Orders your helpers send appear here right away.
+            </p>
           ) : (
             <ul className="flex flex-col gap-3">
               {pending.data.map((o) => (
@@ -109,6 +117,11 @@ export default function OwnerHome() {
             </ul>
           )}
         </section>
+        {busyCounter && (
+          <LinkButton href="/owner/orders/new" variant="outline" size="md" block icon={<Mic className="size-5" aria-hidden />}>
+            New voice bill
+          </LinkButton>
+        )}
 
         {products.loading ? (
           <Skeleton className="h-16 rounded-md" />
@@ -122,7 +135,7 @@ export default function OwnerHome() {
           <ChevronRight className="size-5 text-faint" aria-hidden />
         </Link>
         )}
-        <Link href="/owner/orders" className="flex items-center gap-3 py-2 text-body-sm font-medium text-muted hover:text-action">
+        <Link href="/owner/orders" className="flex min-h-11 items-center gap-2 text-body-sm font-medium text-ink-soft hover:text-action">
           All orders (drafts, returned, closed) <ChevronRight className="size-4" aria-hidden />
         </Link>
       </div>

@@ -565,6 +565,8 @@ The voice interface must communicate:
 
 ## FR-VOICE-02 — Supported languages
 
+> **Status, 25 December 2026:** Hindi, English and Hinglish plus Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu are enabled after a cart task passed in each with synthetic speech. Real speakers are still to be tested.
+
 Mandatory MVP languages:
 
 - Hindi.
@@ -1078,6 +1080,8 @@ Inventory accuracy depends on correctly recording sales, incoming stock, wastage
 
 ## 16.1 Selected primary platform — Bolna AI
 
+> **Status, 25 December 2026:** superseded. The product owner approved the alternative in §16.3 for this build. Sections that name Bolna (16.1, 16.2, 16.5, 17.3, 19, 27.4, 28.2) describe the November 2026 baseline.
+
 Use Bolna AI as the primary conversational voice orchestration platform.
 
 Bolna will coordinate:
@@ -1113,6 +1117,8 @@ The priority is accurate mixed-language product and quantity recognition, reliab
 Do not integrate several competing voice stacks simultaneously.
 
 ## 16.3 Alternative architecture
+
+> **Status, 25 December 2026:** approved and implemented. Speech to text `saaras:v4`, LLM `sarvam-105b-conversations`, text to speech `bulbul:v4-flash`, called directly from the BoloCart server. See docs/voice-agent.md.
 
 If the Bolna integration cannot reliably support the necessary browser-to-backend workflow, the fallback architecture is:
 
@@ -2268,6 +2274,8 @@ Use service account credentials only in the backend or approved secret-managemen
 Application Default Credentials may be used in supported deployment environments.
 
 ## 27.4 Bolna configuration
+
+> **Status, 25 December 2026:** no longer read. Set `VOICE_PROVIDER=sarvam` and `SARVAM_API_KEY` (§27.5) instead.
 
 ```env
 BOLNA_API_KEY=

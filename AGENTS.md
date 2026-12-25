@@ -18,8 +18,8 @@ A helper dictates or manually enters a cart, reviews it, and explicitly sends it
 | [README.md](README.md) | Setup, demo accounts, features, environment variables, testing and limitations of the implemented MVP. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Implemented design, data model (§4), flows, security, verification status and edge-case traceability. |
 | [BoloCart.prd](BoloCart.prd) | Product scope and acceptance criteria (the source of truth for behavior). The data contract is in ARCHITECTURE.md §4; there is no separate database spec. |
-| [DESIGN.md](DESIGN.md) · [docs/voice-agent.md](docs/voice-agent.md) · [docs/limitations.md](docs/limitations.md) | Design tokens; Bolna/demo voice integration; known limitations and unverified paths. |
-| [Bolna feasibility report](https://chatgpt.com/library?file_id=libfile_41cf2768fbac8191aae996b75f579c9d&account_id=personal) | Voice provider options and Android pilot. Treat proposals and example costs as research. Verify live capability and billing in the approved sandbox. |
+| [DESIGN.md](DESIGN.md) · [docs/voice-agent.md](docs/voice-agent.md) · [docs/limitations.md](docs/limitations.md) | Design tokens; direct Sarvam and demo voice; known limitations and unverified paths. |
+| [docs/hackathon.md](docs/hackathon.md) | What existed before 25 December 2026, what was added, demo script and open decisions. |
 
 ## 3. Instruction priorities and tool compatibility
 
@@ -111,21 +111,22 @@ Keep this root file as the shared manual for Codex, Cursor and Claude Code. Veri
 
 ## 19. Verified setup and project commands
 
-The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). These commands were run and verified on 29 Nov 2026, except `npm run dev:demo`, which was not run (development used `firebase emulators:start` plus `next dev`). The live stack was run against a real Firebase project and Bolna agent on 29 Nov 2026, and `npm run bolna:sync-agent` (create and `--update`) was run with approval. There is no CI workflow yet.
+The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). Lint, types, unit, integration, build, E2E and `npm run demo` were run on 25 Dec 2026 (results in ARCHITECTURE.md §11). The others were run and verified on 29 Nov 2026, except `npm run dev:demo`, which was not run (development used `firebase emulators:start` plus `next dev`). The live stack was run against a real Firebase project on 29 Nov 2026 with the earlier voice integration. There is no CI workflow yet.
 
 | Task | Command |
 | --- | --- |
 | Install | `npm ci` (Node ≥ 22, npm lockfile) |
 | Demo stack (no `.env` needed) | `docker compose up --build` → http://localhost:3000 (override ports with `APP_PORT=…` etc.) |
 | Local dev against emulators | `npm run dev:demo` (starts Auth and Firestore emulators via `npx firebase-tools@15.37.0`; needs Java 21) |
+| **Safe local run** (emulators only, whatever is in `.env`) | `npm run emulators`, then `npm run demo` (`-- --voice sarvam --key-file <path>` uses Sarvam credits). A plain `npm run dev` follows `.env`, which may point at a live project. |
 | Lint / types | `npm run lint` · `npm run typecheck` |
 | Unit tests | `npm test` |
 | Integration and security tests (emulators) | `npm run test:integration` |
-| E2E (running stack) | `npx playwright install chromium` then `E2E_BASE_URL=http://localhost:3000 npm run test:e2e` |
+| E2E (running stack) | `npx playwright install chromium`, `npm run voice:fixture`, `npm run demo -- --voice fixture --prod`, then `E2E_BASE_URL=http://localhost:3000 npm run test:e2e` |
 | Production build | `npm run build` (Next.js standalone) |
 | Live stack | `docker compose -f docker-compose.live.yml up --build` (requires a filled `.env`) |
 | Hosted deploy (Vercel; approval required) | `npx vercel@68.0.0 deploy --prod` from the linked folder (see README → Hosted deployment) |
-| Bolna agent (writes to your Bolna account; approval required) | `npm run bolna:sync-agent -- --dry-run`, then without `--dry-run`; `-- --update` re-applies the template (e.g. new tunnel URL) |
+| Live Sarvam check (billable; approval and a rupee limit required) | `npm run voice:check -- --key-file <path> --budget <rupees>` |
 
 **Must** · Use commands and prerequisites that exist in the actual repository. Run the applicable checks in the supported environment. Record exact verified commands in the README and keep this section pointed at that source. If a command is missing or blocked, name it and state the reason.
 

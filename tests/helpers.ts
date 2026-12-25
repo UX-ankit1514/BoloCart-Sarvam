@@ -48,3 +48,12 @@ export async function call<T = Record<string, unknown>>(
   const res = await handler(req, { params: Promise.resolve(opts.params ?? {}) });
   return { status: res.status, body: (await res.json()) as T };
 }
+
+/** Multipart request (voice turns). */
+export async function callForm<T = Record<string, unknown>>(handler: Handler, opts: { token: string; fields: Record<string, string | number>; audio?: Uint8Array<ArrayBuffer> }): Promise<{ status: number; body: T }> {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(opts.fields)) form.set(k, String(v));
+  if (opts.audio) form.set("audio", new Blob([opts.audio], { type: "audio/wav" }), "turn.wav");
+  const res = await handler(new Request("http://localhost/api/voice/turn", { method: "POST", headers: { authorization: `Bearer ${opts.token}` }, body: form }), { params: Promise.resolve({}) });
+  return { status: res.status, body: (await res.json()) as T };
+}
