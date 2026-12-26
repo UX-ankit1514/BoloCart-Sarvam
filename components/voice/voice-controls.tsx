@@ -6,6 +6,8 @@ import { Button, cx, IconButton, Sheet } from "@/components/ui";
 import { INPUT_CHOICES, LANGUAGE_INFO, type InputChoice } from "@/lib/domain/languages";
 import { formatPaise } from "@/lib/domain/money";
 import { describeChange, type Feedback } from "./feedback";
+import { LevelBars } from "./level-bars";
+import { MicCheck } from "./mic-check";
 import type { Voice, VoiceProblem } from "./use-voice";
 
 /** Most common ways of speaking first. */
@@ -13,29 +15,6 @@ const CHOICES: readonly InputChoice[] = ["auto", "hinglish", "hi", "en", ...INPU
 const choiceLabel = (c: InputChoice) => (c === "auto" ? "Auto" : LANGUAGE_INFO[c].native.split(" (")[0]);
 const speechLang = (c: InputChoice) => (c === "auto" ? undefined : LANGUAGE_INFO[c].code);
 const clock = (s: number) => `0:${String(s).padStart(2, "0")}`;
-
-/** Bars follow the real microphone level and stay flat without it. */
-function LevelBars({ voice, className }: { voice: Voice; className?: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const { onLevel } = voice;
-  useEffect(() => {
-    const bars = Array.from(box.current?.children ?? []) as HTMLElement[];
-    const recent = bars.map(() => 0);
-    onLevel((level) => {
-      recent.push(level);
-      recent.shift();
-      bars.forEach((b, i) => (b.style.transform = `scaleY(${Math.max(0.08, recent[i])})`));
-    });
-    return () => onLevel(null);
-  }, [onLevel]);
-  return (
-    <div ref={box} aria-hidden className={cx("flex h-10 items-center justify-center gap-[3px]", className)}>
-      {Array.from({ length: 28 }, (_, i) => (
-        <span key={i} className="level-bar h-full w-1 shrink-0 rounded-full bg-ember" />
-      ))}
-    </div>
-  );
-}
 
 function providerNote(cfg: ReturnType<typeof useConfig>["voice"]) {
   if (cfg.provider === "browser") return "Demo voice: browser speech recognition + rule-based parser (no AI)";
@@ -72,8 +51,9 @@ export function LanguageSheet({ voice, open, onClose }: { voice: Voice; open: bo
     </div>
   );
   return (
-    <Sheet open={open} onClose={onClose} title="Voice language">
-      <div className="flex flex-col gap-5">
+    <Sheet open={open} onClose={onClose} title="Voice settings">
+      <div className="flex flex-col gap-5 text-left">
+        <MicCheck busy={voice.phase !== "idle"} onStart={voice.hush} />
         <section className="flex flex-col gap-2">
           <h3 className="text-label font-semibold">I speak</h3>
           {list("I speak", input, inputs, "Works it out each time. You can switch mid-order.", (c) => setPrefs({ input: c }))}
@@ -151,7 +131,7 @@ export function VoiceHero({ voice, noun, example, onType, onPick }: { voice: Voi
       <div className="flex min-h-20 flex-col items-center justify-center gap-1">
         {recording ? (
           <>
-            {cfg.provider === "sarvam" ? <LevelBars voice={voice} /> : <p className="text-body text-ink" dir="auto">{voice.interim || "…"}</p>}
+            {cfg.provider === "sarvam" ? <LevelBars onLevel={voice.onLevel} /> : <p className="text-body text-ink" dir="auto">{voice.interim || "…"}</p>}
             <p className="tnum text-body-sm font-semibold text-ember-text">{clock(voice.secondsLeft)} left</p>
           </>
         ) : (
@@ -244,7 +224,7 @@ export function VoiceDock({ voice, children, above, onType }: { voice: Voice; ch
           <div className="min-w-32 flex-1">
             {voice.phase === "recording" ? (
               <>
-                {cfg.provider === "sarvam" ? <LevelBars voice={voice} className="justify-start overflow-hidden" /> : <p className="line-clamp-2 min-h-10 text-body-sm" dir="auto">{voice.interim || "Listening…"}</p>}
+                {cfg.provider === "sarvam" ? <LevelBars onLevel={voice.onLevel} className="justify-start overflow-hidden" /> : <p className="line-clamp-2 min-h-10 text-body-sm" dir="auto">{voice.interim || "Listening…"}</p>}
                 <p className="tnum text-caption font-semibold text-ember-text">Listening · {clock(voice.secondsLeft)} left</p>
               </>
             ) : (

@@ -1,5 +1,6 @@
 // The browser records 16 kHz mono 16-bit WAV. Checking it here (not trusting the client) bounds
 // what a turn can cost and keeps this endpoint from becoming a general transcription proxy.
+import { SILENT_RMS } from "@/lib/domain/mic-level";
 import { AppError } from "../errors";
 
 export const SAMPLE_RATE = 16_000;
@@ -39,5 +40,5 @@ export function readRecording(bytes: Uint8Array<ArrayBuffer>, maxSeconds: number
     }
     loudest = Math.max(loudest, Math.sqrt(sum / (end - start)));
   }
-  return { bytes, seconds, silent: seconds < 0.3 || loudest < 0.004 };
+  return { bytes, seconds, silent: seconds < 0.3 || loudest < SILENT_RMS };
 }

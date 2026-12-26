@@ -153,7 +153,7 @@ export class SarvamFixture {
 }
 
 /** 16 kHz mono 16-bit WAV with a tone (or silence), as the browser recorder produces. */
-export function testWav(seconds = 2, opts: { silent?: boolean; rate?: number; channels?: number } = {}): Uint8Array<ArrayBuffer> {
+export function testWav(seconds = 2, opts: { silent?: boolean; rate?: number; channels?: number; amplitude?: number } = {}): Uint8Array<ArrayBuffer> {
   const rate = opts.rate ?? 16_000;
   const samples = Math.round(seconds * rate);
   const view = new DataView(new ArrayBuffer(44 + samples * 2));
@@ -161,7 +161,7 @@ export function testWav(seconds = 2, opts: { silent?: boolean; rate?: number; ch
   tag(0, "RIFF"); view.setUint32(4, 36 + samples * 2, true); tag(8, "WAVE"); tag(12, "fmt ");
   view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, opts.channels ?? 1, true); view.setUint32(24, rate, true);
   view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); tag(36, "data"); view.setUint32(40, samples * 2, true);
-  if (!opts.silent) for (let i = 0; i < samples; i++) view.setInt16(44 + i * 2, Math.sin((i / rate) * 2 * Math.PI * 220) * 8_000, true);
+  if (!opts.silent) for (let i = 0; i < samples; i++) view.setInt16(44 + i * 2, Math.sin((i / rate) * 2 * Math.PI * 220) * (opts.amplitude ?? 8_000), true);
   return new Uint8Array(view.buffer);
 }
 

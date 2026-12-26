@@ -83,6 +83,7 @@ Voice, questions and replies follow the speaker's language. Menus and buttons ar
 | Voice through a Bolna web call, with Gemini doing the understanding | Checks that compare every proposed edit with what was said |
 | Hindi, English and Hinglish | 11 languages plus Hinglish, with spoken and written replies |
 | Mic card that filled half the phone | Compact voice bar, questions answered in their own row, redesigned owner home and stock receiving |
+| No way to test the mic without placing an order | Microphone check in the voice settings (26 December) |
 
 The full Git history is in this repository. Details and the demo script: [docs/hackathon.md](docs/hackathon.md).
 
@@ -103,6 +104,7 @@ The layout of owner home and team follows the product owner's wireframes. The vi
 | Area | What works today |
 | --- | --- |
 | **Voice ordering** | Tap Speak, say the whole list with pauses, tap Stop. The list appears with one question for anything unclear, answerable by voice or tap. With Sarvam voice this works in 11 languages and can change language between turns. Without a key, the free demo voice uses the browser's speech recognition and a rule-based parser (no AI). Typing always works, also offline. |
+| **Microphone check** | Optional **Test mic** in the voice settings. Shows the live sound level, says whether it is silent, faint or clear, and explains how to allow a blocked microphone. Runs on the phone: nothing is sent or saved, and it uses no voice credits. |
 | **Corrections** | “Sorry, make it one packet” changes that line, marks it `2 → 1`, shows the old and new total and offers Undo. |
 | **Understanding Hinglish** | Products, aliases (`aata`/`atta`/`आटा`), quantities (`aadha kilo`, `ek paav`, `dedh`, `do sau`), units, pack sizes (`70 gram wali Maggi`), spoken prices (`220 rupaye kilo`), corrections (`Nahi, do Maggi nahi, ek Maggi`, `Atta aadha kilo kar do`), removal (`chawal hata do`), `ek aur Kurkure`, undo and `total kitna hua`. Everything resolves only against the store catalog, so the app never invents a product. |
 | **Clarification** | Ambiguous items (Maggi 35 g vs 70 g, Kurkure ₹10/₹20, Pepsi 500/750 ml, dal variants) stay in the draft with tap-to-choose chips. You can also say `20 rupaye wala`. Unknown items are kept for review and block billing. |
@@ -325,7 +327,7 @@ The browser tests use demo stock (six packets of Maggi 70 g), so restart the emu
 | `tests/unit` | Billing maths, units, parser and engine; the ₹140 → ₹120 scenario; grounding checks and every failure seen live; replies in 12 styles; provider choice; Sarvam request contract and error mapping |
 | `tests/integration` | Billing: exact deduction, duplicate and competing finalization, stale revision or price, cancel, void, receipts. Voice turns: one effect per turn, late results after edit/send/cancel/removal, clipped speech, provider failure, limits, 200 kg, deliveries |
 | `tests/security` | Missing or invalid tokens, users without a store, helper → owner-only endpoints, cross-store isolation (looks like not found), invitation reuse/expiry/guessing, revocation of queued writes; **Firestore rules** with the Emulator Suite |
-| `tests/e2e` | Two signed-in phones: typed and spoken orders, one bill, offline draft, lost connection, blocked mic, solo owner, delivery. Every main screen at 360, 390 and 1280 px, 44 px targets, 200 % text, keyboard only |
+| `tests/e2e` | Two signed-in phones: typed and spoken orders, one bill, offline draft, lost connection, blocked mic, solo owner, delivery. The microphone check with silent, faint, clear and refused microphones. Every main screen at 360, 390 and 1280 px, 44 px targets, 200 % text, keyboard only |
 
 ## API summary
 
@@ -358,7 +360,7 @@ Errors use the shape `{ code, message, requestId, fields? }` with stable codes: 
 - **Secrets** stay server-side and are read at runtime. `.env`, keys and service-account files are git- and docker-ignored. The Sarvam key never reaches the browser, a log or a response.
 - **Abuse controls:** zod validation and a body cap that stops reading early (64 KB, or about 1 MB for a recording); per-user/IP rate limits; invitation guessing limits; voice limits per minute, per day and at once, checked before any paid call.
 - **Headers:** CSP, `X-Frame-Options: DENY`, `nosniff`, a strict referrer policy and `Permissions-Policy: microphone=(self)`. CSRF does not apply, because the API uses Bearer tokens, not cookies.
-- **Privacy:** the mic records only during an intentional session. BoloCart stores no audio and keeps only a short “heard” line on the draft for review. Customer phone numbers are never stored. Logs contain request IDs, routes, status codes and timings, never bodies, tokens or receipts.
+- **Privacy:** the mic records only during an intentional session. The microphone check measures the level and drops each sample at once. BoloCart stores no audio and keeps only a short “heard” line on the draft for review. Customer phone numbers are never stored. Logs contain request IDs, routes, status codes and timings, never bodies, tokens or receipts.
 - **Audit log:** store creation, invitations, joins and removals, submissions, price-override decisions, finalization, voids, price changes, stock receipts and adjustments.
 
 No MVP should be considered vulnerability-free without independent security testing.

@@ -154,14 +154,14 @@ The **rule-based parser** (`lib/domain/voice-parser.ts`), used for typing, demo 
 
 ## 11. Verification status
 
-| Check | Command | Result (25 Dec 2026, macOS, Node 22, Chromium) |
+| Check | Command | Result (26 Dec 2026, macOS, Node 22, Chromium) |
 | --- | --- | --- |
 | Lint and types | `npm run lint`, `npm run typecheck` | Pass. Lint now skips the untracked `video/` and `portfolio-video/` folders; before, 8 errors came from a minified script there. |
-| Unit | `npm test` | 143 / 143 pass |
+| Unit | `npm test` | 148 / 148 pass |
 | Integration and security (emulators) | `npm run test:integration` | 54 / 54 pass |
 | Production build | `npm run build` | Pass |
-| Browser, two signed-in phones, scripted Sarvam answers | `E2E_BASE_URL=… npm run test:e2e` | 15 / 15 pass |
-| Live Sarvam, synthetic speech | `npm run voice:check` and one run through the app | 48/48 turns, 18/18 edge cases, full scenario. See [voice-agent.md §6](docs/voice-agent.md#6-what-was-verified). |
+| Browser, two signed-in phones, scripted Sarvam answers | `E2E_BASE_URL=… npm run test:e2e` | 23 / 23 pass |
+| Live Sarvam, synthetic speech | `npm run voice:check` and one run through the app | 25 Dec 2026: 48/48 turns, 18/18 edge cases, full scenario. Not repeated on 26 Dec. See [voice-agent.md §6](docs/voice-agent.md#6-what-was-verified). |
 | Docker | `docker compose up --build` | **Not run** for this build (no Docker daemon available). Last verified 29 Nov 2026. |
 | Live Firebase project, hosted deployment | — | **Not run** for this build |
 | Real phones, real speakers, iOS Safari | — | **Not run** |
@@ -182,6 +182,7 @@ The **rule-based parser** (`lib/domain/voice-parser.ts`), used for typing, demo 
 | “One kilo atta … actually half” | Correction folds into the same line | Unit |
 | “Dal 200 kg” | Kept exactly, `unusualQuantity` must be confirmed before billing | Unit and integration |
 | Mic denied / timeout / clipped speech | Message with a way forward beside it; recording kept for one more try; unfinished item held back; draft kept | E2E, integration and unit |
+| Mic silent, faint or blocked before an order | Optional check in the voice settings, on the phone only: nothing sent, no audio kept, microphone released on close | E2E and unit |
 | Two orders for the last stock | Transaction re-reads stock; one wins, the other gets `INSUFFICIENT_STOCK` | Integration |
 | Finalize double tap / share fails | Idempotency key and order-ID invoice; receipt reopenable, share retryable | Integration and UI |
 | Price or stock changes during review | `priceVersion` check → `STALE_PRICE`; shortage flags | Integration |

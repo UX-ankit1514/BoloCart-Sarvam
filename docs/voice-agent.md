@@ -82,6 +82,24 @@ The server measures the WAV itself, so the length cannot be faked, and silence i
 
 Privacy: BoloCart keeps no audio. The draft keeps the last heard sentence (300 characters), as before. The turn record keeps the outcome and reply text so a retry can be answered; it has no transcript. Logs contain timings, token counts and language only.
 
+### Microphone check
+
+**Test mic** in the voice settings answers one question before an order is spoken: does this phone's microphone pick up sound? It asks for permission only on tap, shows the same live meter as a recording, and stops by itself after 10 seconds.
+
+<img src="screenshots/14-mic-check.png" width="260" alt="Voice settings with the microphone check listening: a live level meter and the message Sound is coming through clearly">
+
+*Synthetic sound in a test browser.*
+
+| Result | Rule |
+| --- | --- |
+| Can't hear anything | Less than 0.25 s in total above the level the server treats as silence (RMS 0.004). The app and the server share this number. |
+| Faint | Above that, but less than 0.25 s in total at RMS 0.02 or more |
+| Clear | At least 0.25 s in total at RMS 0.02 or more |
+
+It sends nothing to BoloCart or Sarvam, keeps no audio and does not touch the order. Its only request is for the small recorder script. Closing the sheet turns the microphone off, even if the browser is still asking for permission. It measures loudness only: steady noise can pass, and a clear result does not mean the words will be understood. The 0.02 line is a judgement that still has to be tried on real phones.
+
+Code: `components/voice/mic-check.tsx`, `lib/domain/mic-level.ts`. Tests: `tests/unit/mic-level.test.ts`, `tests/e2e/mic-check.spec.ts`.
+
 ## 5. Languages
 
 Checked on 25 December 2026 with the final code: `npm run voice:check -- --detect`. In each language, four turns: a list with an unclear item, the answer, a correction to one packet, and “one more”. **The speech was synthetic** (Bulbul speaking a script in a quiet setting, with a different voice from the replies).
@@ -136,4 +154,5 @@ On a server, set `VOICE_PROVIDER=sarvam` and `SARVAM_API_KEY` like any other sec
 | “Voice credits have run out” | Sarvam returned 402. Add credits; retrying does not help. |
 | “Voice is not set up correctly” | The key was refused (403) or a request was rejected. The server log has the status and error code. |
 | “The list changed while you were speaking” | The draft was edited during the turn. Nothing was added; the sentence is kept as text. |
+| “I couldn't hear anything” | The recording was silent, so nothing was sent to Sarvam. Open the voice settings and tap **Test mic**. |
 | No Speak button response on a phone | The microphone needs HTTPS or `localhost`. Typing works everywhere. |

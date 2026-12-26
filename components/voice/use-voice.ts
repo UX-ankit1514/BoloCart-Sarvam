@@ -8,10 +8,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useConfig } from "@/components/providers";
 import { api, ApiError, apiStream } from "@/lib/client/api";
 import { newId } from "@/lib/client/ids";
-import { MicRecorder, recordingSupported, type Recording } from "@/lib/client/recorder";
+import { micFailure, MicRecorder, recordingSupported, type Recording } from "@/lib/client/recorder";
 import { pcmPieces, Speaker } from "@/lib/client/speaker";
 import { useVoicePrefs, type VoicePrefs } from "@/lib/client/voice-prefs";
 import type { TurnResponse } from "@/lib/server/services/voice-turns";
+import type { LevelSource } from "./level-bars";
 
 export type VoicePhase = "idle" | "starting" | "recording" | "working";
 export interface VoiceProblem {
@@ -49,7 +50,7 @@ export interface Voice {
   hush: () => void;
   clearProblem: () => void;
   /** Real microphone level, delivered outside React so the meter never re-renders the cart. */
-  onLevel: (listener: ((level: number) => void) | null) => void;
+  onLevel: LevelSource;
 }
 
 interface SpeechRecognitionLike {
@@ -232,9 +233,9 @@ export function useVoice(target: VoiceTarget): Voice {
       void targetRef.current.prepare().catch(() => undefined); // have the draft ready by the time they stop
     } catch (err) {
       if (attempt !== attempts.current) return;
-      const name = err instanceof DOMException ? err.name : "";
+      const why = micFailure(err);
       settle({
-        message: name === "NotAllowedError" || name === "SecurityError" ? BLOCKED : name === "NotFoundError" ? "No microphone was found. Type the order or add items manually." : "The microphone couldn't start. Close other apps using it and try again.",
+        message: why === "blocked" ? BLOCKED : why === "missing" ? "No microphone was found. Type the order or add items manually." : "The microphone couldn't start. Close other apps using it and try again.",
         canResend: false,
       });
     }

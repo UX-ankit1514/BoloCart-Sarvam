@@ -6,6 +6,7 @@ The aim is to be honest about what this MVP does and does not do. Everything not
 
 - **Sarvam voice with real people.** On 25 December 2026 all 11 languages and Hinglish completed the cart task, and the full scenario ran through the app with live services. The speech was synthetic and clean. Accents, several people talking, shop noise and phone microphones are untested, so expect lower accuracy. Details: [voice-agent.md](voice-agent.md#5-languages).
 - **Reply sentences** outside English were written without native review.
+- **The microphone check** was tried with generated sound in desktop Chromium. Its “faint” level is a judgement, not tuned on real phones, and it cannot tell speech from steady noise.
 - **Docker and the hosted deployment** were not run for this build.
 - **Real phones.** Layouts were checked at 360 × 800, 390 × 844 and 1280 px in headless Chromium. Safe areas, the software keyboard, recording and playback on Android Chrome and iOS Safari, and the native share sheet need checking on physical devices.
 - **Live Firebase project (partly verified).** On 29 Nov 2026 the live stack ran against a real Firebase project: rules and indexes were deployed, and Google sign-in and store creation worked with the November version. The full helper → owner → finalize flow was exercised only on the emulators (automated E2E), not on the live project.

@@ -1,7 +1,7 @@
 // Layout and accessibility on the phones the shop actually holds, plus an optional screenshot tour.
 // Set E2E_SCREENSHOTS=docs/screenshots to refresh the images (synthetic demo data only).
 import { expect, test, type Page } from "@playwright/test";
-import { resetScript, script, signIn, speak } from "./helpers";
+import { check, doubleText, resetScript, script, signIn, speak } from "./helpers";
 
 const DIR = process.env.E2E_SCREENSHOTS;
 const SIZES = [
@@ -9,23 +9,6 @@ const SIZES = [
   { name: "390", width: 390, height: 844 },
   { name: "desktop", width: 1280, height: 900 },
 ];
-
-/** Nothing sticks out sideways and every control is at least 44 × 44 CSS px. */
-async function check(page: Page, where: string) {
-  const report = await page.evaluate(() => {
-    const visible = (e: Element) => {
-      const r = e.getBoundingClientRect();
-      const s = getComputedStyle(e);
-      return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && Number(s.opacity) > 0;
-    };
-    const small = [...document.querySelectorAll("button, a[href], input:not([type=checkbox]), select, textarea")]
-      .filter((e) => visible(e) && !e.closest("nextjs-portal"))
-      .map((e) => ({ name: (e.getAttribute("aria-label") ?? e.textContent ?? e.tagName).trim().slice(0, 40), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) }))
-      .filter((b) => b.h < 44 || b.w < 36);
-    return { overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, small };
-  });
-  expect(report, where).toEqual({ overflow: 0, small: [] });
-}
 
 for (const size of SIZES) {
   test(`${size.name}: every main screen fits, with full-size touch targets`, async ({ browser }) => {
@@ -43,6 +26,12 @@ for (const size of SIZES) {
     const helper = await signIn(browser, "Helper · Amit", { viewport });
     await expect(helper.getByRole("button", { name: "Speak", exact: true })).toBeInViewport();
     await shot(helper, "02-helper-new-order");
+    await helper.getByRole("button", { name: /Voice language/ }).click();
+    await helper.getByRole("button", { name: "Test mic" }).click();
+    await expect(helper.getByText("Sound is coming through clearly")).toBeVisible();
+    await helper.waitForTimeout(300); // let the sheet settle before measuring
+    await shot(helper, "14-mic-check");
+    await helper.getByRole("button", { name: "Close" }).click();
     await script([
       { transcript: "आधा किलो चावल, एक Diet Coke, एक Tata Salt और 2 packet Maggi", actions: [{ said: "चावल", products: ["@Rice"], quantity: 0.5, unit: "kg" }, { said: "Diet Coke", products: ["@Diet Coke"], quantity: 1, unit: "bottle" }, { said: "Tata Salt", products: ["@Tata Salt"], quantity: 1, unit: "packet" }, { said: "Maggi", products: ["@Maggi Masala Noodles"], quantity: 2, unit: "packet" }] },
     ]);
@@ -115,10 +104,7 @@ test("long names, large text, keyboard and reduced motion", async ({ browser }) 
   await check(page, "long name at 360");
 
   // 200 % text: double every element's own size once (measured first, so nesting does not compound).
-  await page.evaluate(() => {
-    const sizes = [...document.querySelectorAll<HTMLElement>("body *")].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)] as const);
-    for (const [e, px] of sizes) e.style.fontSize = `${px * 2}px`;
-  });
+  await doubleText(page);
   await page.waitForTimeout(100); // the reduced-motion rule gives every property a 1 ms transition
   if (DIR) await page.screenshot({ path: `${DIR}/360-text-200.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

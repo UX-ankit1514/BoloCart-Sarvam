@@ -111,7 +111,7 @@ Keep this root file as the shared manual for Codex, Cursor and Claude Code. Veri
 
 ## 19. Verified setup and project commands
 
-The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). Lint, types, unit, integration, build, E2E and `npm run demo` were run on 25 Dec 2026 (results in ARCHITECTURE.md §11). The others were run and verified on 29 Nov 2026, except `npm run dev:demo`, which was not run (development used `firebase emulators:start` plus `next dev`). The live stack was run against a real Firebase project on 29 Nov 2026 with the earlier voice integration. There is no CI workflow yet.
+The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). Lint, types, unit, integration, build, E2E and `npm run demo` were run on 26 Dec 2026 (results in ARCHITECTURE.md §11). The others were run and verified on 29 Nov 2026, except `npm run dev:demo`, which was not run (development used `firebase emulators:start` plus `next dev`). The live stack was run against a real Firebase project on 29 Nov 2026 with the earlier voice integration. There is no CI workflow yet.
 
 | Task | Command |
 | --- | --- |

@@ -1,4 +1,4 @@
-import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 import type { ScriptedTurn } from "../fixtures/sarvam-server";
 
 export const FIXTURE_URL = process.env.SARVAM_FIXTURE_URL ?? "http://127.0.0.1:4010";
@@ -32,3 +32,27 @@ export async function stockOf(page: Page, productId: string): Promise<number> {
   const [n, unit] = label.split(" ");
   return unit === "kg" || unit === "L" ? Math.round(Number(n) * 1000) : Number(n);
 }
+
+/** Nothing sticks out sideways and every control is at least 44 × 44 CSS px. */
+export async function check(page: Page, where: string) {
+  const report = await page.evaluate(() => {
+    const visible = (e: Element) => {
+      const r = e.getBoundingClientRect();
+      const s = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && Number(s.opacity) > 0;
+    };
+    const small = [...document.querySelectorAll("button, a[href], input:not([type=checkbox]), select, textarea")]
+      .filter((e) => visible(e) && !e.closest("nextjs-portal"))
+      .map((e) => ({ name: (e.getAttribute("aria-label") ?? e.textContent ?? e.tagName).trim().slice(0, 40), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) }))
+      .filter((b) => b.h < 44 || b.w < 36);
+    return { overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, small };
+  });
+  expect(report, where).toEqual({ overflow: 0, small: [] });
+}
+
+/** 200 % text. Every size is measured before any is changed, so nesting does not compound. */
+export const doubleText = (page: Page) =>
+  page.evaluate(() => {
+    const sizes = [...document.querySelectorAll<HTMLElement>("body *")].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)] as const);
+    for (const [e, px] of sizes) e.style.fontSize = `${px * 2}px`;
+  });

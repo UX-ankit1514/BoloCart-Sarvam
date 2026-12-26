@@ -1,6 +1,8 @@
 "use client";
 // Tap-to-start, tap-to-stop recording as 16 kHz mono 16-bit WAV: the same format on every browser,
 // and one whose length the server can check. Audio stays in memory and is dropped after the turn.
+import { meterLevel } from "@/lib/domain/mic-level";
+
 const TARGET_RATE = 16_000;
 
 export type StoppedBy = "user" | "limit" | "interrupted";
@@ -11,14 +13,22 @@ export interface Recording {
 }
 interface Options {
   maxSeconds: number;
+  /** False for the microphone check: levels are measured and every sample is dropped at once. */
+  keepAudio?: boolean;
   /** Real input level 0..1, about 20 times a second, and seconds recorded so far. */
   onLevel: (level: number, seconds: number) => void;
-  /** Fires once, however the recording ends. Null when it was cancelled. */
-  onEnd: (recording: Recording | null) => void;
+  /** Fires once, however it ends. No recording when it was cancelled or no audio was kept. */
+  onEnd: (recording: Recording | null, stoppedBy: StoppedBy | "cancelled") => void;
 }
 
 export function recordingSupported(): boolean {
   return typeof window !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia) && typeof AudioWorkletNode !== "undefined";
+}
+
+/** Why the microphone didn't open, from the browser's own error. */
+export function micFailure(err: unknown): "blocked" | "missing" | "failed" {
+  const name = err instanceof DOMException ? err.name : "";
+  return name === "NotAllowedError" || name === "SecurityError" ? "blocked" : name === "NotFoundError" ? "missing" : "failed";
 }
 
 export class MicRecorder {
@@ -62,13 +72,12 @@ export class MicRecorder {
 
   private push(chunk: Float32Array) {
     if (this.done) return;
-    this.chunks.push(chunk);
+    if (this.opts.keepAudio !== false) this.chunks.push(chunk);
     this.frames += chunk.length;
     let sum = 0;
     for (const v of chunk) sum += v * v;
-    const db = 20 * Math.log10(Math.sqrt(sum / chunk.length) || 1e-6);
     const seconds = this.frames / this.context.sampleRate;
-    this.opts.onLevel(Math.min(1, Math.max(0, (db + 55) / 45)), seconds);
+    this.opts.onLevel(meterLevel(Math.sqrt(sum / chunk.length)), seconds);
     if (seconds >= this.opts.maxSeconds) void this.finish("limit");
   }
 
@@ -82,7 +91,7 @@ export class MicRecorder {
     if (this.done) return;
     this.done = true;
     this.release();
-    this.opts.onEnd(null);
+    this.opts.onEnd(null, "cancelled");
   };
 
   private async finish(stoppedBy: StoppedBy) {
@@ -90,10 +99,11 @@ export class MicRecorder {
     this.done = true;
     const rate = this.context.sampleRate;
     this.release();
+    if (this.opts.keepAudio === false) return this.opts.onEnd(null, stoppedBy);
     const seconds = this.frames / rate;
     const samples = await resample(join(this.chunks, this.frames), rate).catch(() => null);
     this.chunks = [];
-    this.opts.onEnd(samples ? { wav: encodeWav(samples), seconds, stoppedBy } : null);
+    this.opts.onEnd(samples ? { wav: encodeWav(samples), seconds, stoppedBy } : null, stoppedBy);
   }
 
   private release() {
