@@ -84,18 +84,21 @@ Voice, questions and replies follow the speaker's language. Menus and buttons ar
 | Hindi, English and Hinglish | 11 languages plus Hinglish, with spoken and written replies |
 | Mic card that filled half the phone | Compact voice bar, questions answered in their own row, redesigned owner home and stock receiving |
 | No way to test the mic without placing an order | Microphone check in the voice settings (26 December) |
+| Owner scrolled the whole queue to find an order | Search waiting orders by helper or order number (27 December) |
 
 The full Git history is in this repository. Details and the demo script: [docs/hackathon.md](docs/hackathon.md).
 
 ## Screenshots
 
-Mobile screens at 390 × 844 with synthetic data, taken by `tests/e2e/screens.spec.ts`. Voice answers in these images come from the scripted test fixture; see the [language test notes](docs/voice-agent.md#5-languages) for the separate synthetic tests against live Sarvam APIs.
+Mobile screens at 390 × 844 with synthetic data, taken by `tests/e2e/screens.spec.ts` (the queue search by hand, with six synthetic orders). Voice answers in these images come from the scripted test fixture; see the [language test notes](docs/voice-agent.md#5-languages) for the separate synthetic tests against live Sarvam APIs.
 
 | Helper: new order | Helper: clarification | Owner: home | Owner: bill review |
 | --- | --- | --- | --- |
 | ![Empty new order with a Speak button](docs/screenshots/02-helper-new-order.png) | ![The app asks which Maggi pack was meant](docs/screenshots/03-helper-clarification.png) | ![Owner home with the incoming order](docs/screenshots/05-owner-home.png) | ![Owner reviewing the bill](docs/screenshots/06-owner-review.png) |
 | **Order sent** | **Receive stock by voice** | **Inventory** | **Product** |
 | ![Order sent to the owner](docs/screenshots/04-helper-sent.png) | ![Sugar and atta received by voice, waiting for the owner to confirm](docs/screenshots/10-receive-stock.png) | ![Inventory list](docs/screenshots/08-inventory.png) | ![Product with stock history](docs/screenshots/09-product.png) |
+| **Owner: find an order in a rush** | **Microphone check** | | |
+| ![Two of six waiting orders shown after searching for amit](docs/screenshots/15-queue-search.png) | ![Voice settings with a clear microphone result](docs/screenshots/14-mic-check.png) | | |
 
 The layout of owner home and team follows the product owner's wireframes. The visual language is the light “Open Air” design system in [DESIGN.md](DESIGN.md).
 
@@ -110,6 +113,7 @@ The layout of owner home and team follows the product owner's wireframes. The vi
 | **Clarification** | Ambiguous items (Maggi 35 g vs 70 g, Kurkure ₹10/₹20, Pepsi 500/750 ml, dal variants) stay in the draft with tap-to-choose chips. You can also say `20 rupaye wala`. Unknown items are kept for review and block billing. |
 | **Safety checks** | Unusual quantities such as `Dal 200 kg` are kept exactly as spoken and flagged for confirmation. Pack size is kept separate from count: “two 500 ml bottles” is 2 × the 500 ml SKU. |
 | **Helper → owner sync** | Each customer gets their own order ID and number. **Send to owner** is idempotent (a stable submission ID). The owner's queue updates in real time through Firestore listeners, with no refresh needed (measured at 4–8 ms after the acknowledged send in local E2E runs). |
+| **Finding an order in a rush** | With two or more orders waiting, the owner can search them by helper name (any part, any case, Hindi or English letters) or by number. `41`, `0041` and `#0041` find order #0041 and never #0141 or #0410. Oldest stays first, the screen shows “2 of 6 pending”, new arrivals are still announced when the search hides them, and one tap shows everything again. It filters the list already on the phone, so it reads nothing extra. Same on Home and **Orders → Pending**, owner only. |
 | **Owner review** | Server-computed quote: catalog price, stale-price detection, stock availability and shortage, approve or reject helper price proposals, set a bill-only rate, edit or add items, discount, payment method and status (recorded only), and return to the helper with a note or cancel. **Finalize bill** stays disabled until every blocking issue is resolved. |
 | **Finalization** | One Firestore transaction re-checks membership, state, revision, price versions, approvals and stock, then writes the invoice snapshot, stock decrements, ledger movements, order status, idempotency record and audit entry. A double tap or retry returns the same bill, and stock is deducted once. |
 | **Receipts** | Immutable snapshot with a sequential number (`BC-000123`). Print or save as PDF, WhatsApp click-to-chat (the phone number is optional, confirmed first and never stored), copy text, and native share. You can reopen any bill and share it again. |
@@ -327,7 +331,7 @@ The browser tests use demo stock (six packets of Maggi 70 g), so restart the emu
 | `tests/unit` | Billing maths, units, parser and engine; the ₹140 → ₹120 scenario; grounding checks and every failure seen live; replies in 12 styles; provider choice; Sarvam request contract and error mapping |
 | `tests/integration` | Billing: exact deduction, duplicate and competing finalization, stale revision or price, cancel, void, receipts. Voice turns: one effect per turn, late results after edit/send/cancel/removal, clipped speech, provider failure, limits, 200 kg, deliveries |
 | `tests/security` | Missing or invalid tokens, users without a store, helper → owner-only endpoints, cross-store isolation (looks like not found), invitation reuse/expiry/guessing, revocation of queued writes; **Firestore rules** with the Emulator Suite |
-| `tests/e2e` | Two signed-in phones: typed and spoken orders, one bill, offline draft, lost connection, blocked mic, solo owner, delivery. The microphone check with silent, faint, clear and refused microphones. Every main screen at 360, 390 and 1280 px, 44 px targets, 200 % text, keyboard only |
+| `tests/e2e` | Two signed-in phones: typed and spoken orders, one bill, offline draft, lost connection, blocked mic, solo owner, delivery. The microphone check with silent, faint, clear and refused microphones. The queue search with two helpers, look-alike numbers, new arrivals and a bill finalized during a search, also at 320 px. Every main screen at 360, 390 and 1280 px, 44 px targets, 200 % text, keyboard only |
 
 ## API summary
 

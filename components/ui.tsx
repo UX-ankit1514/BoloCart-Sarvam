@@ -214,7 +214,7 @@ export function EmptyState({ icon, title, body, action }: { icon: ReactNode; tit
   return (
     <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-control bg-surface/60 px-6 py-10 text-center">
       <div className="flex size-12 items-center justify-center rounded-full bg-sky-100 text-sky-800">{icon}</div>
-      <p className="text-headline font-semibold">{title}</p>
+      <p className="max-w-full text-headline font-semibold [overflow-wrap:anywhere]">{title}</p>
       {body && <p className="max-w-xs text-body-sm text-muted">{body}</p>}
       {action}
     </div>
@@ -242,7 +242,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex gap-1 rounded-full bg-surface-sunken p-1">
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1 rounded-[26px] bg-surface-sunken p-1">
       {options.map((o) => (
         <button
           key={o.value}

@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { collection, limit, orderBy, query, where } from "firebase/firestore";
 import { AlertCircle, Bell, ChevronRight, Inbox, Mic, Settings } from "lucide-react";
 import { DemoBadge } from "@/components/shell";
-import { useSession, useToast } from "@/components/providers";
+import { useSession } from "@/components/providers";
 import { IconButton, LinkButton, Money, Sheet, Skeleton, StatusTag } from "@/components/ui";
-import { OrderQueueCard } from "@/components/owner/order-card";
+import { PendingQueue, QUEUE_LIMIT, useArrivalToast } from "@/components/owner/pending-queue";
 import { clientDb } from "@/lib/client/firebase";
 import { useQueryLive } from "@/lib/client/hooks";
 import { istDateKey, istGreeting, orderNo, timeAgo } from "@/lib/client/format";
@@ -14,11 +14,10 @@ import type { InvoiceView, OrderView, ProductView } from "@/lib/client/types";
 
 export default function OwnerHome() {
   const session = useSession();
-  const toast = useToast();
   const sid = session.storeId!;
   const today = istDateKey();
   const pending = useQueryLive<OrderView>(`pending:${sid}`, () =>
-    query(collection(clientDb(), `stores/${sid}/orders`), where("status", "==", "PENDING_REVIEW"), orderBy("submittedAt", "asc"), limit(100)),
+    query(collection(clientDb(), `stores/${sid}/orders`), where("status", "==", "PENDING_REVIEW"), orderBy("submittedAt", "asc"), limit(QUEUE_LIMIT)),
   );
   const invoices = useQueryLive<InvoiceView>(`today:${sid}:${today}`, () =>
     query(collection(clientDb(), `stores/${sid}/invoices`), where("businessDate", "==", today), orderBy("createdAt", "desc")),
@@ -28,16 +27,7 @@ export default function OwnerHome() {
   const [bellOpen, setBellOpen] = useState(false);
   const [seenAt, setSeenAt] = useState(() => (typeof window === "undefined" ? 0 : Number(localStorage.getItem(`bolocart:seen:${sid}`) ?? 0)));
 
-  // In-app notification when a new order arrives (no refresh needed).
-  const known = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (pending.loading) return;
-    const ids = new Set(pending.data.map((o) => o.orderId));
-    if (known.current) {
-      for (const o of pending.data) if (!known.current.has(o.orderId)) toast.show(`New order ${orderNo(o.orderNumber)} from ${o.createdByName}`, "success");
-    }
-    known.current = ids;
-  }, [pending.data, pending.loading, toast]);
+  useArrivalToast(pending.loading ? null : pending.data);
 
   const active = invoices.data.filter((i) => i.status === "ACTIVE");
   const sales = active.reduce((s, i) => s + i.totalPaise, 0);
@@ -71,7 +61,7 @@ export default function OwnerHome() {
             </IconButton>
           </div>
         </div>
-        <div className="mt-1 flex items-end justify-between gap-3">
+        <div className="mt-1 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
           <h1 className="text-title-2 font-semibold">{busyCounter ? "Orders waiting" : istGreeting()}</h1>
           {busyCounter && (
             <span className="rounded-full bg-ember-soft px-3 py-1 text-body-sm font-semibold text-ember-text" role="status">
@@ -104,17 +94,13 @@ export default function OwnerHome() {
           {pending.error && <p className="text-body-sm text-coral-text">{pending.error}</p>}
           {pending.loading ? (
             <Skeleton className="h-36 rounded-card" />
-          ) : pending.data.length === 0 ? (
+          ) : pending.error ? null : pending.data.length === 0 ? (
             <p className="flex items-center gap-3 rounded-card border border-dashed border-control px-4 py-4 text-body-sm text-muted">
               <Inbox className="size-5 shrink-0" aria-hidden />
               Nothing waiting. Orders your helpers send appear here right away.
             </p>
           ) : (
-            <ul className="flex flex-col gap-3">
-              {pending.data.map((o) => (
-                <OrderQueueCard key={o.orderId} order={o} />
-              ))}
-            </ul>
+            <PendingQueue orders={pending.data} />
           )}
         </section>
         {busyCounter && (

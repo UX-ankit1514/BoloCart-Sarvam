@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, it } from "vitest";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
 
 let env: RulesTestEnvironment;
 const S = "rules-store-a";
@@ -48,6 +48,11 @@ describe("reads", () => {
     await assertFails(getDoc(doc(as("helper"), `stores/${S}/orders/theirs`)));
     await assertSucceeds(getDocs(query(collection(as("helper"), `stores/${S}/orders`), where("createdBy", "==", "helper"))));
     await assertFails(getDocs(collection(as("helper"), `stores/${S}/orders`)));
+  });
+  it("only the owner can load the queue of waiting orders", async () => {
+    const queue = (uid: string) => query(collection(as(uid), `stores/${S}/orders`), where("status", "==", "PENDING_REVIEW"), orderBy("submittedAt", "asc"), limit(100));
+    await assertSucceeds(getDocs(queue("owner")));
+    for (const uid of ["helper", "gone", "other"]) await assertFails(getDocs(queue(uid)));
   });
   it("helpers cannot read stock, invoices, ledgers or invite codes", async () => {
     await assertFails(getDoc(doc(as("helper"), `stores/${S}/products/p1`)));

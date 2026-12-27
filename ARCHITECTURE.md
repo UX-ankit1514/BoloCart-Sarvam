@@ -75,7 +75,7 @@ The indexes are in `firestore.indexes.json`: the queue, helper history, bills by
 1. **Draft.** The client generates the order ID. `POST /api/orders` is idempotent and allocates `orderNumber` inside a transaction.
 2. **Edit.** `PATCH /api/orders/[id]` carries `{actionId, expectedRevision?, actions[]}`. The service loads the catalog (5 s cache, outside the transaction), then in a transaction re-checks visibility, edit permission and revision, skips already-applied action IDs, runs the engine, writes the items, history and summary, and bumps the revision when something changed. Typed and demo voice (`/api/voice/transcript`) and Sarvam turns (`/api/voice/turn`) call the same service. The result lists what changed per line, computed from the state before and after.
 3. **Send.** `POST …/submit {submissionId, expectedRevision}` runs one transaction: an idempotency record for `submit_{submissionId}`, then `DRAFT|RETURNED → PENDING_REVIEW`. A replay returns the original acknowledgement even after later owner edits; the same submission ID on another order returns `IDEMPOTENCY_MISMATCH`.
-4. **Queue.** The owner's Firestore listener (`status == PENDING_REVIEW` ordered by `submittedAt`) shows orders without polling and survives reloads. An in-app toast and bell flag new arrivals.
+4. **Queue.** The owner's Firestore listener (`status == PENDING_REVIEW` ordered by `submittedAt`) shows orders without polling and survives reloads. An in-app toast and bell flag new arrivals. With two or more orders waiting, `PendingQueue` (`components/owner/pending-queue.tsx`, used by Home and Orders → Pending) filters that same list in memory with `lib/domain/queue-search.ts`: no extra read, listener or API. An order number must match whole; names match on any part. The toast watches the unfiltered list. The search text lives only in the component, so leaving the screen or emptying the queue drops it.
 5. **Review.** `GET …/review` returns a quote: current catalog rate and price version, stale-price flags, effective rate (an approved override bound to the current line revision), amount, tax, aggregated stock and shortage per SKU, a low-after-sale hint, and a `blocking[]` list. The owner edits through the same PATCH endpoint (owner-only actions: approve/reject override, set rate).
 6. **Finalize** (FR-BILL-05), one transaction with all reads before writes:
    1. Read the member (active owner), order, invoice, idempotency record, store, and every product on the order.
@@ -154,14 +154,14 @@ The **rule-based parser** (`lib/domain/voice-parser.ts`), used for typing, demo 
 
 ## 11. Verification status
 
-| Check | Command | Result (26 Dec 2026, macOS, Node 22, Chromium) |
+| Check | Command | Result (27 Dec 2026, macOS, Node 22, Chromium) |
 | --- | --- | --- |
 | Lint and types | `npm run lint`, `npm run typecheck` | Pass. Lint now skips the untracked `video/` and `portfolio-video/` folders; before, 8 errors came from a minified script there. |
-| Unit | `npm test` | 148 / 148 pass |
-| Integration and security (emulators) | `npm run test:integration` | 54 / 54 pass |
+| Unit | `npm test` | 163 / 163 pass |
+| Integration and security (emulators) | `npm run test:integration` | 55 / 55 pass |
 | Production build | `npm run build` | Pass |
-| Browser, two signed-in phones, scripted Sarvam answers | `E2E_BASE_URL=… npm run test:e2e` | 23 / 23 pass |
-| Live Sarvam, synthetic speech | `npm run voice:check` and one run through the app | 25 Dec 2026: 48/48 turns, 18/18 edge cases, full scenario. Not repeated on 26 Dec. See [voice-agent.md §6](docs/voice-agent.md#6-what-was-verified). |
+| Browser, two signed-in phones, scripted Sarvam answers | `E2E_BASE_URL=… npm run test:e2e` | 30 / 30 pass |
+| Live Sarvam, synthetic speech | `npm run voice:check` and one run through the app | 25 Dec 2026: 48/48 turns, 18/18 edge cases, full scenario. Not repeated since. See [voice-agent.md §6](docs/voice-agent.md#6-what-was-verified). |
 | Docker | `docker compose up --build` | **Not run** for this build (no Docker daemon available). Last verified 29 Nov 2026. |
 | Live Firebase project, hosted deployment | — | **Not run** for this build |
 | Real phones, real speakers, iOS Safari | — | **Not run** |
@@ -172,6 +172,7 @@ The **rule-based parser** (`lib/domain/voice-parser.ts`), used for typing, demo 
 | --- | --- | --- |
 | Two helpers at once | Client-generated order IDs, per-order documents, `orderNumber` in a transaction | E2E and integration |
 | Owner busy / reconnects | Persistent `PENDING_REVIEW` queue via listener | E2E |
+| Finding one order in a rush | In-memory search by helper or whole order number; total and shown counts; hidden arrivals still announced; “no match” differs from an empty queue | E2E, unit and rules tests |
 | Helper's wrong price | `propose_rate` → `override.PENDING`; finalize blocked until the owner approves or rejects; master price unchanged | Integration |
 | Double send / lost acknowledgement | `submissionId` idempotency, offline retry with the same ID | API smoke and integration |
 | Customer cancels | `cancel` → no invoice, no movements | Integration |

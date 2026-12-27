@@ -17,6 +17,7 @@ Baseline: commit `5d81989` (30 November 2026), with only ignore-file edits on to
 | Reliability | Submission and finalization ids, offline drafts | Same, plus one id per voice turn, recovery after a lost answer, late results refused |
 | Screens | Mic card filled half the phone | Compact voice bar, one-line-per-product list, question answered in its row, queue-first owner home, separate look for stock receiving |
 | Microphone check (26 December) | None. A silent or blocked mic showed up only when placing an order | **Test mic** in the voice settings: live level, silent, faint or clear, and steps to allow a blocked mic. Nothing sent or recorded |
+| Rush-hour queue (27 December) | Owner scrolled through every waiting order | Search the waiting orders by helper or order number on Home and Orders → Pending. Filters the list already loaded; arrivals are still announced |
 | Accessibility | Several controls under 44 px | 44 px targets, keyboard-only recording, 200 % text, checked at 360, 390 and 1280 px |
 
 Unchanged from before: sign-in, roles, invitations, catalog, pricing engine, order lifecycle, atomic finalization, stock ledger, receipts, WhatsApp link, Firestore rules.
