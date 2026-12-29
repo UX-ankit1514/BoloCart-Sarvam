@@ -81,6 +81,8 @@ const FILLERS = new Set(
     "kya", "na", "abhi", "now", "just", "only", "sirf", "de", "it", "is", "in",
     // relative "jo" as in "aata jo 60 rupaye kilo hai" (seen in a live call, 29 Nov 2026)
     "jo",
+    // how it is sold, not what: "loose chawal"
+    "loose",
   ].map(phoneticWord),
 );
 
@@ -206,6 +208,8 @@ function tokenize(text: string): string[] {
 
 const key = (t: string) => (t.includes("|") ? t.split("|")[0] : t);
 const word = (t: string) => (t.includes("|") ? t.split("|")[1] : t);
+/** "tatha" (and) and the brand Tata share a phonetic key, so the spelling decides. */
+const isJoiner = (t: string) => JOINERS.has(key(t)) && !/^ta+ta+$/.test(word(t));
 
 function splitJoiners(tokens: string[]): string[][] {
   const parts: string[][] = [];
@@ -225,7 +229,7 @@ function splitJoiners(tokens: string[]): string[][] {
       i++;
       continue;
     }
-    if (JOINERS.has(k) && !(k === phoneticWord("aur") && (prev === "__more__"))) {
+    if (isJoiner(tokens[i]) && !(k === phoneticWord("aur") && (prev === "__more__"))) {
       if (cur.length) parts.push(cur);
       cur = [];
       continue;
@@ -422,7 +426,7 @@ function parseClause(tokens: string[]): Clause {
       i++;
       continue;
     }
-    if (FILLERS.has(k) || KA.has(k) || RATE_MARKERS.has(k) || NEGATIONS.has(k) || CORRECTIONS.has(k) || JOINERS.has(k)) {
+    if (FILLERS.has(k) || KA.has(k) || RATE_MARKERS.has(k) || NEGATIONS.has(k) || CORRECTIONS.has(k) || isJoiner(t)) {
       i++;
       continue;
     }

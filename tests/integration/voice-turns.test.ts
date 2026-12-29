@@ -184,6 +184,18 @@ describe("one turn, one effect", () => {
     expect(order.items).toHaveLength(1);
     expect((await call<Body>(statusRoute, { token: s.helper.token, params: { id: turnId } })).body.code).toBe("VOICE_CANCELLED");
   });
+  it("a cancel that overtakes its own recording still wins, before anything is paid for", async () => {
+    const { orderId, revision } = await draft(s.helper);
+    const turnId = newId();
+    sarvam.queue = [LIST];
+    const cancel = () => call<Body & { cancelled?: boolean }>(cancelRoute, { token: s.helper.token, params: { id: turnId }, method: "DELETE" });
+    expect((await cancel()).body.cancelled).toBe(true);
+    for (let i = 0; i < 2; i++) expect((await say(s.helper, orderId, revision, { turnId })).body.code).toBe("VOICE_CANCELLED");
+    expect(sarvam.calls).toHaveLength(0);
+    expect((await read(orderId)).items).toHaveLength(0);
+    // The next recording is a new turn and works as usual.
+    expect((await say(s.helper, orderId, revision)).body.status).toBe("applied");
+  });
   it("refuses a late result after the helper is removed", async () => {
     const other = await makeStore("revoked");
     const { orderId, revision } = await draft(other.helper);

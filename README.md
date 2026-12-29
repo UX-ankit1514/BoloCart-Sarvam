@@ -13,10 +13,12 @@
 ```bash
 git clone https://github.com/UX-ankit1514/BoloCart-Sarvam.git && cd BoloCart-Sarvam
 npm ci                     # Node 22 and Java 21
-npm run emulators          # terminal 1: local sign-in and database
+npm run emulators          # terminal 1: local sign-in and database (first run downloads them)
 npm run demo               # terminal 2: demo shop with the free demo voice, no key needed
 # open http://localhost:3000 and tap “Use Owner · Ramesh” or “Use Helper · Rahul”
 ```
+
+**No microphone or key?** Tap **Use Helper · Rahul**, then **Try a practice order**: pick a Maggi pack, change two packets to one, and undo it. It takes about 30 seconds and saves nothing. [How it works](#practice-order-no-microphone-no-key)
 
 This build is not hosted yet. To hear Sarvam in it you need your own key: [run it with Sarvam voice](#run-the-demo-without-docker).
 
@@ -85,20 +87,21 @@ Voice, questions and replies follow the speaker's language. Menus and buttons ar
 | Mic card that filled half the phone | Compact voice bar, questions answered in their own row, redesigned owner home and stock receiving |
 | No way to test the mic without placing an order | Microphone check in the voice settings (26 December) |
 | Owner scrolled the whole queue to find an order | Search waiting orders by helper or order number (27 December) |
+| Trying a correction meant speaking or typing into a real draft | Practice order in the no-key demo (28 December) |
 
 The full Git history is in this repository. Details and the demo script: [docs/hackathon.md](docs/hackathon.md).
 
 ## Screenshots
 
-Mobile screens at 390 × 844 with synthetic data, taken by `tests/e2e/screens.spec.ts` (the queue search by hand, with six synthetic orders). Voice answers in these images come from the scripted test fixture; see the [language test notes](docs/voice-agent.md#5-languages) for the separate synthetic tests against live Sarvam APIs.
+Mobile screens at 390 × 844 with synthetic data, taken by `tests/e2e/screens.spec.ts` (the queue search and the practice order separately, also with synthetic data). Voice answers in these images come from the scripted test fixture; see the [language test notes](docs/voice-agent.md#5-languages) for the separate synthetic tests against live Sarvam APIs.
 
 | Helper: new order | Helper: clarification | Owner: home | Owner: bill review |
 | --- | --- | --- | --- |
 | ![Empty new order with a Speak button](docs/screenshots/02-helper-new-order.png) | ![The app asks which Maggi pack was meant](docs/screenshots/03-helper-clarification.png) | ![Owner home with the incoming order](docs/screenshots/05-owner-home.png) | ![Owner reviewing the bill](docs/screenshots/06-owner-review.png) |
 | **Order sent** | **Receive stock by voice** | **Inventory** | **Product** |
 | ![Order sent to the owner](docs/screenshots/04-helper-sent.png) | ![Sugar and atta received by voice, waiting for the owner to confirm](docs/screenshots/10-receive-stock.png) | ![Inventory list](docs/screenshots/08-inventory.png) | ![Product with stock history](docs/screenshots/09-product.png) |
-| **Owner: find an order in a rush** | **Microphone check** | | |
-| ![Two of six waiting orders shown after searching for amit](docs/screenshots/15-queue-search.png) | ![Voice settings with a clear microphone result](docs/screenshots/14-mic-check.png) | | |
+| **Owner: find an order in a rush** | **Microphone check** | **Practice order (no-key demo)** | |
+| ![Two of six waiting orders shown after searching for amit](docs/screenshots/15-queue-search.png) | ![Voice settings with a clear microphone result](docs/screenshots/14-mic-check.png) | ![Practice order after the correction: Maggi 2 to 1, total 140 to 120 rupees, Undo beside it](docs/screenshots/16-practice-order.png) | |
 
 The layout of owner home and team follows the product owner's wireframes. The visual language is the light “Open Air” design system in [DESIGN.md](DESIGN.md).
 
@@ -108,6 +111,7 @@ The layout of owner home and team follows the product owner's wireframes. The vi
 | --- | --- |
 | **Voice ordering** | Tap Speak, say the whole list with pauses, tap Stop. The list appears with one question for anything unclear, answerable by voice or tap. With Sarvam voice this works in 11 languages and can change language between turns. Without a key, the free demo voice uses the browser's speech recognition and a rule-based parser (no AI). Typing always works, also offline. |
 | **Microphone check** | Optional **Test mic** in the voice settings. Shows the live sound level, says whether it is silent, faint or clear, and explains how to allow a blocked microphone. Runs on the phone: nothing is sent or saved, and it uses no voice credits. |
+| **Practice order** | In the no-key demo only: a guided order for trying the pack question, a correction and Undo without a microphone. Same parser and cart engine as a real order, kept in memory. It cannot be sent or billed. |
 | **Corrections** | “Sorry, make it one packet” changes that line, marks it `2 → 1`, shows the old and new total and offers Undo. |
 | **Understanding Hinglish** | Products, aliases (`aata`/`atta`/`आटा`), quantities (`aadha kilo`, `ek paav`, `dedh`, `do sau`), units, pack sizes (`70 gram wali Maggi`), spoken prices (`220 rupaye kilo`), corrections (`Nahi, do Maggi nahi, ek Maggi`, `Atta aadha kilo kar do`), removal (`chawal hata do`), `ek aur Kurkure`, undo and `total kitna hua`. Everything resolves only against the store catalog, so the app never invents a product. |
 | **Clarification** | Ambiguous items (Maggi 35 g vs 70 g, Kurkure ₹10/₹20, Pepsi 500/750 ml, dal variants) stay in the draft with tap-to-choose chips. You can also say `20 rupaye wala`. Unknown items are kept for review and block billing. |
@@ -167,13 +171,27 @@ Password for all of them: **`demo1234`**. The login screen has one-tap buttons f
 
 The demo store is “Sharma Kirana Store”. It has 29 synthetic products with illustrative prices (e.g. rice ₹200/kg, toor dal ₹100/kg). Several products are deliberately ambiguous (Maggi 35 g/70 g, Kurkure, Lay's, Pepsi, milk), and three products start below their low-stock threshold.
 
+### Practice order (no microphone, no key)
+
+The quickest way to see the clarification, correction and Undo. It uses no microphone, Sarvam key or credits.
+
+1. Start the demo with `npm run demo` (no `--voice`) and tap **Use Helper · Rahul**. As the owner, open **New voice bill** instead.
+2. Tap **Try a practice order**, then the sentence *“aadha kilo chawal aur do packet Maggi”* (half a kilo of loose rice and two packets of Maggi).
+3. BoloCart asks which Maggi. Tap **70 g ₹20**: rice ₹100 + 2 × ₹20 = **₹140**.
+4. Tap *“Maggi ek kar do”* (make it one Maggi). The same line changes `2 → 1` and the total falls to **₹120**. Tap **Undo** to get two packets and ₹140 back.
+5. **Restart** and choose **35 g ₹10** (₹120, then ₹110), or **Exit**.
+
+The sentences go through the same rule-based parser and cart engine as typed orders, on the synthetic demo catalog. The practice cart lives only on that screen: it is not saved, sent, billed or counted, and leaving or reloading clears it. A draft you had open is still there when you come back.
+
+It is offered only when the server runs on the local emulators with the free demo voice. With Sarvam voice, scripted test voice or live Firebase the button is absent and the address shows “page not found”.
+
 ### Two-phone walkthrough (about 3 minutes)
 
 1. Open the app in two browsers or profiles, or on two phones on the same Wi-Fi via `http://<your-computer-LAN-IP>:3000`. Sign in as **Helper · Rahul** in one and **Owner · Ramesh** in the other.
 2. **Helper:** tap the mic and say *“Aadha kilo chawal, aadha kilo dal, ek Diet Coke aur do packet Maggi”*, or tap **Type** and paste it. Maggi asks *Which one?*, so tap **70 g** or say *“20 rupaye wala”*. Then try *“Maggi ek kar do”* or *“chawal hata do”*.
 3. **Helper:** tap **Send to owner**. The owner's phone shows the order instantly.
 4. **Owner:** tap **Review bill**, change a quantity, and approve a price if the helper said *“… 220 rupaye kilo”*. Pick Cash/UPI, then tap **Finalize bill**. The receipt appears with **WhatsApp** and **Print / PDF**.
-5. **Owner → Inventory:** rice dropped by exactly 500 g, and the movement history shows the sale. Try **Receive stock** with *“50 kilo cheeni, 20 kilo aata aur 30 packet Kurkure aaye hain”*.
+5. **Owner → Inventory:** rice dropped by exactly 500 g, and the movement history shows the sale. Try **Receive stock** with *“50 kilo cheeni, 20 kilo aata aur 30 packet Kurkure aaye hain”*, choose the Kurkure pack, then **Confirm stock**.
 6. **Owner → Team:** generate a code, sign in as `newhelper@…` elsewhere and join, then **Remove access** and watch that session lose access immediately.
 
 > The browser microphone needs a **secure context**. It works on `http://localhost` and on HTTPS. Phones opening the plain-HTTP LAN URL get everything except the mic; they can use the typed-command box. For mic on a phone, put the app behind HTTPS (a deploy or a tunnel such as `cloudflared tunnel --url http://localhost:3000`).
@@ -321,17 +339,18 @@ npx playwright install chromium
 npm run emulators                             # terminal 1
 npm run voice:fixture                         # terminal 2: scripted Sarvam answers, no key
 npm run build && npm run demo -- --voice fixture --prod    # terminal 3
-E2E_BASE_URL=http://localhost:3000 npm run test:e2e        # terminal 4
+npm run demo -- --port 3101 --prod            # terminal 4, after the build: no-key demo for the practice tests
+E2E_BASE_URL=http://localhost:3000 E2E_NO_KEY_URL=http://localhost:3101 npm run test:e2e    # terminal 5
 ```
 
-The browser tests use demo stock (six packets of Maggi 70 g), so restart the emulators and the app after a few runs. `npm run voice:check` makes real, billable Sarvam calls and asks for a rupee limit; no other test does.
+Without `E2E_NO_KEY_URL` the practice tests that need a no-key app are reported as skipped. The browser tests use demo stock (six packets of Maggi 70 g), so restart the emulators and the app after a few runs. `npm run voice:check` makes real, billable Sarvam calls and asks for a rupee limit; no other test does.
 
 | Suite | Covers |
 | --- | --- |
-| `tests/unit` | Billing maths, units, parser and engine; the ₹140 → ₹120 scenario; grounding checks and every failure seen live; replies in 12 styles; provider choice; Sarvam request contract and error mapping |
+| `tests/unit` | Billing maths, units, parser and engine; the ₹140 → ₹120 scenario; grounding checks and every failure seen live; replies in 12 styles; provider choice; Sarvam request contract and error mapping; the practice order's totals and which configurations offer it |
 | `tests/integration` | Billing: exact deduction, duplicate and competing finalization, stale revision or price, cancel, void, receipts. Voice turns: one effect per turn, late results after edit/send/cancel/removal, clipped speech, provider failure, limits, 200 kg, deliveries |
 | `tests/security` | Missing or invalid tokens, users without a store, helper → owner-only endpoints, cross-store isolation (looks like not found), invitation reuse/expiry/guessing, revocation of queued writes; **Firestore rules** with the Emulator Suite |
-| `tests/e2e` | Two signed-in phones: typed and spoken orders, one bill, offline draft, lost connection, blocked mic, solo owner, delivery. The microphone check with silent, faint, clear and refused microphones. The queue search with two helpers, look-alike numbers, new arrivals and a bill finalized during a search, also at 320 px. Every main screen at 360, 390 and 1280 px, 44 px targets, 200 % text, keyboard only |
+| `tests/e2e` | Two signed-in phones: typed and spoken orders, one bill, offline draft, lost connection, blocked mic, solo owner, delivery. The microphone check with silent, faint, clear and refused microphones. The queue search with two helpers, look-alike numbers, new arrivals and a bill finalized during a search, also at 320 px. The practice order: both packs, Undo, restart, exit, reload, Back, offline and an existing draft, with every emulator document and the phone's storage compared before and after. Every main screen at 360, 390 and 1280 px, 44 px targets, 200 % text, keyboard only |
 
 ## API summary
 

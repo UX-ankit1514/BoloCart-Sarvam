@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, FlaskConical, Home, Mic, Package, ReceiptText, ScrollText, UserRound, Users, WifiOff } from "lucide-react";
 import type { Role } from "@/lib/domain/types";
 import { Splash, useConfig, useOnline, useSession } from "./providers";
-import { Banner, Button, cx, IconButton, Sheet } from "./ui";
+import { Banner, Button, cx, IconButton, LinkButton, Sheet } from "./ui";
 
 /** Client-side guard for navigation. The server enforces the same rules on every request. */
 export function RoleGate({ role, children }: { role: Role; children: ReactNode }) {
@@ -142,6 +142,18 @@ export function PageHeader({
       </div>
       {children}
     </header>
+  );
+}
+
+/** Offered above a new order in the no-key demo only. The practice pages check the same setting on the server. */
+export function PracticeLink({ href }: { href: string }) {
+  if (!useConfig().practice) return null;
+  return (
+    <div className="px-5 pb-4">
+      <LinkButton href={href} variant="outline" size="md" block icon={<FlaskConical className="size-4" aria-hidden />}>
+        Try a practice order
+      </LinkButton>
+    </div>
   );
 }
 

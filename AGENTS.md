@@ -111,7 +111,7 @@ Keep this root file as the shared manual for Codex, Cursor and Claude Code. Veri
 
 ## 19. Verified setup and project commands
 
-The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). Lint, types, unit, integration, build, E2E and `npm run demo` were run on 27 Dec 2026 (results in ARCHITECTURE.md §11). The others were run and verified on 29 Nov 2026, except `npm run dev:demo`, which was not run (development used `firebase emulators:start` plus `next dev`). The live stack was run against a real Firebase project on 29 Nov 2026 with the earlier voice integration. There is no CI workflow yet.
+The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for results). Lint, types, unit, integration, build, E2E and `npm run demo` were run on 29 Dec 2026 (results in ARCHITECTURE.md §11). The others were run and verified on 29 Nov 2026, except `npm run dev:demo`, which was not run (development used `firebase emulators:start` plus `next dev`). The live stack was run against a real Firebase project on 29 Nov 2026 with the earlier voice integration. There is no CI workflow yet.
 
 | Task | Command |
 | --- | --- |
@@ -122,7 +122,7 @@ The repository is implemented (see `README.md` and `ARCHITECTURE.md` §11 for re
 | Lint / types | `npm run lint` · `npm run typecheck` |
 | Unit tests | `npm test` |
 | Integration and security tests (emulators) | `npm run test:integration` |
-| E2E (running stack) | `npx playwright install chromium`, `npm run voice:fixture`, `npm run demo -- --voice fixture --prod`, then `E2E_BASE_URL=http://localhost:3000 npm run test:e2e` |
+| E2E (running stack) | `npx playwright install chromium`, `npm run voice:fixture`, `npm run demo -- --voice fixture --prod`, then `E2E_BASE_URL=http://localhost:3000 npm run test:e2e`. The practice-order tests also need a no-key app: `npm run demo -- --port 3101 --prod` and `E2E_NO_KEY_URL=http://localhost:3101` |
 | Production build | `npm run build` (Next.js standalone) |
 | Live stack | `docker compose -f docker-compose.live.yml up --build` (requires a filled `.env`) |
 | Hosted deploy (Vercel; approval required) | `npx vercel@68.0.0 deploy --prod` from the linked folder (see README → Hosted deployment) |

@@ -2,7 +2,7 @@
 
 Track: **Open Initiative**. Rules read on 25 December 2026 at [sarvam.ai/year-end-hackathon](https://www.sarvam.ai/year-end-hackathon) and its [FAQ](https://www.sarvam.ai/year-end-hackathon/faq). Building closes at **12:00 AM IST on 30 December 2026**.
 
-> **Open question for the organizers.** BoloCart existed before this event (Wispr × Scaler, November 2026). The public rules do not say whether an existing project may enter. No approval has been given or is claimed here. Ask in #community-corner before submitting.
+> **Open question for the organizers.** BoloCart existed before this event (Wispr × Scaler, November 2026). The public rules do not say whether an existing project may enter, and no approval is claimed here. The table below separates the earlier work from this week's.
 
 ## Before and during
 
@@ -14,10 +14,11 @@ Baseline: commit `5d81989` (30 November 2026), with only ignore-file edits on to
 | Understanding | Agent rewrote speech as a command for a Hindi/English parser | 105B proposes edits as strict JSON; new checks compare every one with what was said |
 | Languages | Hindi, English, Hinglish | 11 languages plus Hinglish, detected per turn, with written and spoken replies |
 | Corrections | By voice or tap, with undo | Same, plus: the changed line is marked `2 → 1`, old and new total shown, Undo beside it, pack switching |
-| Reliability | Submission and finalization ids, offline drafts | Same, plus one id per voice turn, recovery after a lost answer, late results refused |
+| Reliability | Submission and finalization ids, offline drafts | Same, plus one id per voice turn, recovery after a lost answer, late results refused, and a cancelled recording refused even if it arrives late (29 December) |
 | Screens | Mic card filled half the phone | Compact voice bar, one-line-per-product list, question answered in its row, queue-first owner home, separate look for stock receiving |
 | Microphone check (26 December) | None. A silent or blocked mic showed up only when placing an order | **Test mic** in the voice settings: live level, silent, faint or clear, and steps to allow a blocked mic. Nothing sent or recorded |
 | Rush-hour queue (27 December) | Owner scrolled through every waiting order | Search the waiting orders by helper or order number on Home and Orders → Pending. Filters the list already loaded; arrivals are still announced |
+| Practice order (28 December) | Trying a correction meant speaking or typing into a real draft | **Try a practice order** in the no-key demo: pack question, `2 → 1`, Undo, on a cart that is never saved, sent or billed. Uses the rule-based parser, not Sarvam |
 | Accessibility | Several controls under 44 px | 44 px targets, keyboard-only recording, 200 % text, checked at 360, 390 and 1280 px |
 
 Unchanged from before: sign-in, roles, invitations, catalog, pricing engine, order lifecycle, atomic finalization, stock ledger, receipts, WhatsApp link, Firestore rules.
@@ -44,6 +45,12 @@ Two phones side by side, demo shop. Start from fresh data: restart the emulators
 
 If the network is weak, use **Type** for the same sentences and say that you are doing so.
 
+## 30-second demo without a key
+
+For a judge who runs the repository without a Sarvam key: `npm run emulators`, `npm run demo`, **Use Helper · Rahul**, **Try a practice order**. Steps and expected totals are in the [README](../README.md#practice-order-no-microphone-no-key).
+
+This shows the clarification, correction and Undo with the **rule-based parser and synthetic data**. It is not a demo of Sarvam voice, so keep a recording of it apart from the 90-second demo above and label it “Local practice · synthetic data”.
+
 ## Evidence checklist
 
 - [x] Baseline commit and synthetic screenshots in [the README](../README.md#screenshots).
@@ -56,6 +63,5 @@ If the network is weak, use **Type** for the same sentences and say that you are
 - [ ] Deployed version of this build (bolocart.vercel.app still runs November's)
 - [ ] Organizer's answer about existing projects
 - [x] Public repository: https://github.com/UX-ankit1514/BoloCart-Sarvam
-- [ ] Daily commits, posts, product feedback and the final form
 
 A specific point for the product feedback form: with automatic language detection, a short Gujarati answer (“₹20 વાળી”) was returned in Devanagari as Marathi (`mr-IN`) in two of four runs. Expected: Gujarati, as in the turn before. A way to pass the previous language as a hint would solve it.

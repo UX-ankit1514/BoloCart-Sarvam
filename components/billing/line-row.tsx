@@ -22,7 +22,8 @@ export interface LineExtras {
 
 interface Props {
   line: OrderLine;
-  mode: "draft" | "review" | "readonly" | "stock";
+  /** "practice" is a draft without the menu that proposes a price to the owner. */
+  mode: "draft" | "review" | "readonly" | "stock" | "practice";
   role: "OWNER" | "HELPER";
   busy?: boolean;
   extras?: LineExtras;
@@ -91,7 +92,7 @@ export function LineRow({ line, mode, role, busy, extras, changed, onAction, onF
           )}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {editable && !stock && resolved && (
+          {editable && !stock && mode !== "practice" && resolved && (
             <IconButton label={`More for ${full}`} disabled={busy} plain className="text-muted" onClick={() => setSheet("more")}>
               <MoreHorizontal className="size-5" />
             </IconButton>

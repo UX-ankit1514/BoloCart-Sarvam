@@ -165,6 +165,28 @@ test("solo owner bills by voice; cancelling while it thinks adds nothing", async
   await expect(owner.getByText("Bill saved and stock updated.")).toBeVisible();
 });
 
+test("Cancel while the recording is still uploading adds nothing, now or after a reload", async ({ browser }) => {
+  const page = await signIn(browser, "Helper · Amit");
+  await script([LIST]);
+  // A slow phone connection: the recording reaches the server a second after Cancel.
+  let uploaded!: () => void;
+  const upload = new Promise<void>((resolve) => (uploaded = resolve));
+  await page.route("**/api/voice/turn", async (route) => {
+    await new Promise((r) => setTimeout(r, 1_000));
+    const response = await route.fetch().catch(() => null);
+    uploaded();
+    await (response ? route.fulfill({ response }) : route.abort()).catch(() => undefined);
+  });
+  await speak(page);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toBeEnabled();
+  await upload;
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Speak", exact: true })).toBeEnabled();
+  await expect(page.locator("li[id^=line-]")).toHaveCount(0);
+});
+
 test("a delivery is added to stock only after the owner confirms", async ({ browser }) => {
   const owner = await signIn(browser, "Owner · Ramesh");
   const before = await stockOf(owner, "sugar-loose");

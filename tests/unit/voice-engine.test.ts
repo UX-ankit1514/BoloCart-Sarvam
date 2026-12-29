@@ -60,6 +60,25 @@ describe("README example order", () => {
   });
 });
 
+describe("words that used to hide a product or its count", () => {
+  const cart = (said: string) => run(empty(), said).state.items.map((l) => [l.productId, l.quantityBaseUnits]);
+  it("the brand Tata is not read as tatha (and)", () => {
+    expect(cart("3 Tata Salt")).toEqual([["tata-salt-1kg", 3]]);
+    expect(cart("2 टाटा नमक")).toEqual([["tata-salt-1kg", 2]]);
+    expect(cart("2 Diet Coke aur 1 Tata Salt")).toEqual([["diet-coke-500ml", 2], ["tata-salt-1kg", 1]]);
+  });
+  it("tatha still joins two items, in both scripts", () => {
+    for (const said of ["2 Diet Coke tatha 1 kilo chawal", "2 Diet Coke तथा 1 किलो चावल"]) expect(cart(said), said).toEqual([["diet-coke-500ml", 2], ["rice-loose", 1000]]);
+  });
+  it("loose says how it is sold: the README's first example, typed", () => {
+    let state = run(empty(), "आधा किलो loose चावल … और दो packet Maggi").state;
+    expect(byProduct(state, "rice-loose")?.quantityBaseUnits).toBe(500);
+    state = run(state, "बीस रुपये वाली").state;
+    expect(run(state, "Sorry, make the Maggi just one packet").result).toMatchObject({ previous_total_paise: 14_000, current_total_paise: 12_000 });
+    expect(cart("aadha kilo loose chawal")).toEqual([["rice-loose", 500]]);
+  });
+});
+
 describe("PRD FR-VOICE-03 commands", () => {
   it("multi-item Hinglish with ambiguous Maggi kept for clarification", () => {
     const out = run(empty(), "Aadha kilo cheeni, aadha kilo aata, ek Diet Coke aur do packet Maggi.");

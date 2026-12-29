@@ -61,8 +61,9 @@ export interface TurnResponse extends TurnOutcome {
 interface TurnDoc {
   uid: string;
   storeId: string;
-  target: Target;
-  targetId: string;
+  /** Both absent when the turn was cancelled before its recording arrived. */
+  target?: Target;
+  targetId?: string;
   status: "ACTIVE" | "ENDED" | "REVOKED";
   createdAt: Timestamp;
   expiresAt: Timestamp;
@@ -241,7 +242,7 @@ async function claimTurn(ctx: MemberContext, input: TurnInput, seconds: number):
 
 function replayOf(ctx: MemberContext, input: Pick<TurnInput, "turnId"> & Partial<TurnInput>, doc: TurnDoc): TurnResponse {
   if (doc.uid !== ctx.uid || doc.storeId !== ctx.storeId) throw notFound("Voice turn");
-  if (input.targetId && (doc.targetId !== input.targetId || doc.target !== input.target)) throw new AppError("IDEMPOTENCY_MISMATCH", "This recording belongs to another list");
+  if (input.targetId && doc.targetId && (doc.targetId !== input.targetId || doc.target !== input.target)) throw new AppError("IDEMPOTENCY_MISMATCH", "This recording belongs to another list");
   if (doc.outcome) return { turnId: input.turnId, replayed: true, heard: null, ...doc.outcome };
   if (doc.failure) throw new AppError(doc.failure.code, doc.failure.message);
   if (doc.status === "ACTIVE" && doc.expiresAt.toMillis() > Date.now()) throw new AppError("VOICE_IN_PROGRESS", "Still working on that recording");
@@ -259,9 +260,16 @@ export async function getVoiceTurn(ctx: MemberContext, turnId: string): Promise<
 export async function cancelVoiceTurn(ctx: MemberContext, turnId: string) {
   return adminDb().runTransaction(async (tx) => {
     const doc = (await tx.get(turnRef(turnId))).data() as TurnDoc | undefined;
-    if (!doc || doc.uid !== ctx.uid) throw notFound("Voice turn");
+    const failure: TurnDoc["failure"] = { code: "VOICE_CANCELLED", message: "Cancelled. Nothing was added." };
+    if (!doc) {
+      // Cancel overtook its own recording on a slow upload. Close the id now, so claimTurn refuses it on arrival.
+      const ts = Timestamp.now();
+      tx.set(turnRef(turnId), { sessionId: turnId, provider: "sarvam", uid: ctx.uid, storeId: ctx.storeId, role: ctx.role, status: "ENDED", createdAt: ts, expiresAt: Timestamp.fromMillis(ts.toMillis() + TURN_TTL_MS), endedAt: ts, endReason: failure.code, outcome: null, failure });
+      return { cancelled: true };
+    }
+    if (doc.uid !== ctx.uid) throw notFound("Voice turn");
     if (doc.status !== "ACTIVE") return { cancelled: false };
-    finish(tx, turnId, { failure: { code: "VOICE_CANCELLED", message: "Cancelled. Nothing was added." } });
+    finish(tx, turnId, { failure });
     return { cancelled: true };
   });
 }

@@ -8,6 +8,7 @@ The aim is to be honest about what this MVP does and does not do. Everything not
 - **Reply sentences** outside English were written without native review.
 - **The microphone check** was tried with generated sound in desktop Chromium. Its “faint” level is a judgement, not tuned on real phones, and it cannot tell speech from steady noise.
 - **The queue search** was tried in desktop Chromium and WebKit with phone-size touch screens, not on a real phone or in a real rush.
+- **The practice order** was tried in desktop Chromium and WebKit with phone-size touch screens, not on a real phone or by a first-time user.
 - **Docker and the hosted deployment** were not run for this build.
 - **Real phones.** Layouts were checked at 360 × 800, 390 × 844 and 1280 px in headless Chromium. Safe areas, the software keyboard, recording and playback on Android Chrome and iOS Safari, and the native share sheet need checking on physical devices.
 - **Live Firebase project (partly verified).** On 29 Nov 2026 the live stack ran against a real Firebase project: rules and indexes were deployed, and Google sign-in and store creation worked with the November version. The full helper → owner → finalize flow was exercised only on the emulators (automated E2E), not on the live project.
@@ -24,6 +25,9 @@ The aim is to be honest about what this MVP does and does not do. Everything not
 ## Technical
 
 - **The demo voice is rule-based**, not AI. It handles the PRD and README phrasing patterns plus common Hinglish and Devanagari number, unit and command words, but free-form sentences outside those patterns may need manual correction. Sarvam voice is the AI path. Typed commands always use the rules, so typing works in English, Hindi and Hinglish only.
+- **Everyday words can still be missing from those rules.** For example “khula chawal” is not matched; say “chawal” or “loose chawal”. Unknown items are kept on the list for review, never guessed.
+- **Cancel needs a connection (recorded voice).** A cancelled recording is refused even when it reaches the server after the Cancel. But if the phone drops offline just then, so the Cancel never arrives and the recording did, the items can still be added. They are visible and can be undone or removed.
+- **The practice order is a fixed example**, not a tutorial for every feature. It has two sentences and the normal quantity controls, always uses the original demo catalog (not prices you changed in Inventory), and stops before **Send to owner**.
 - **One recording is at most 25 seconds.** Longer orders take several turns on the same draft. There is no live streaming recognition, so text appears after Stop.
 - **Spoken replies depend on Bulbul's response time.** The first sound usually came about half a second after the request. A reply that is more than 5 seconds late is not played; it stays on screen and can be replayed.
 - **The queue search covers waiting orders only**, and only the oldest 100, which is what the owner's screen loads. It needs the whole order number and does not correct misspelled names. It is not kept when the owner opens an order and comes back.

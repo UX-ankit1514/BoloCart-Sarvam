@@ -1,5 +1,5 @@
 "use client";
-import { PageHeader } from "@/components/shell";
+import { PageHeader, PracticeLink } from "@/components/shell";
 import { useSession } from "@/components/providers";
 import { OrderComposer } from "@/components/billing/order-composer";
 
@@ -8,6 +8,7 @@ export default function OwnerNewBill() {
   return (
     <>
       <PageHeader sky back="/owner" eyebrow={session.me?.store?.name} title="New voice bill" />
+      <PracticeLink href="/owner/orders/practice" />
       <OrderComposer mode="owner" />
     </>
   );

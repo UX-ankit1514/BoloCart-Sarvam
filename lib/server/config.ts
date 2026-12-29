@@ -140,6 +140,8 @@ export interface PublicConfig {
   emulator: { host: string | null; authPort: number; firestorePort: number } | null;
   /** `fixture` = scripted replies from a local test server, never presented as live Sarvam. */
   voice: { provider: VoiceProvider; fixture: boolean; maxRecordingSeconds: number };
+  /** The practice order exists only in the emulator demo with the free voice, and never on a misconfigured server. */
+  practice: boolean;
 }
 
 /** Values safe to send to the browser (Firebase web config is public by design). */
@@ -169,5 +171,6 @@ export function getPublicConfig(): PublicConfig {
       fixture: Boolean(cfg.voice.sarvam?.fixture),
       maxRecordingSeconds: cfg.voice.maxRecordingSeconds,
     },
+    practice: demo && cfg.voice.provider === "browser" && cfg.errors.length === 0,
   };
 }

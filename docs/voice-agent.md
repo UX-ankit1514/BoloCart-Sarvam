@@ -62,6 +62,7 @@ Replies are fixed sentences filled from the validated result (`lib/domain/voice-
 
 - `turnId` is the operation id. It is claimed in Firestore before any paid call. A repeat returns the first outcome without a new call or a new edit.
 - A turn is bound to one person, one draft and one revision. If the draft is edited, sent or cancelled, or the helper is removed while Sarvam is working, the result is refused. What was heard is returned so it can be fixed as text.
+- **Cancel** closes the `turnId` even if the recording is still uploading, so it is refused on arrival, before any paid call.
 - After a dropped connection the phone asks `GET /api/voice/turn/{id}` what happened. If it gets no answer it keeps the recording, and **Send again** repeats the same `turnId`, which cannot count twice.
 - Replaying a reply uses the clip already on the phone. It never touches the draft.
 - If 105B is down or its answer is unusable, clear Hindi/English text goes through the rule-based parser and the screen says so. Other languages are not guessed at.

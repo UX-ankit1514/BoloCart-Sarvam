@@ -41,7 +41,7 @@ flowchart TD
 
 | Path | Responsibility | Rules |
 | --- | --- | --- |
-| `lib/domain/*` | Types, money, units, pricing/tax, text normalization (Devanagari transliteration and phonetic keys), catalog matching, the **action engine**, order state machine, typed-command parser, voice interpretation checks, replies, languages, demo catalog | Pure TypeScript with no I/O, shared by server, browser (offline) and tests |
+| `lib/domain/*` | Types, money, units, pricing/tax, text normalization (Devanagari transliteration and phonetic keys), catalog matching, the **action engine**, order state machine, typed-command parser, voice interpretation checks, replies, languages, demo catalog, practice order | Pure TypeScript with no I/O, shared by server, browser (offline) and tests |
 | `lib/validation/schemas.ts` | zod schemas for every request and every action | All external input, including AI output, goes through them |
 | `lib/server/*` | Config, Admin SDK, auth (`requireMember`), `route()` wrapper (request ID, 64 KB cap, zod, rate limit, error mapping, redacted logs), services, Sarvam clients, demo seed | Server only. Every service authorizes explicitly. |
 | `app/api/**/route.ts` | Thin handlers that call services | — |
@@ -123,6 +123,8 @@ The **rule-based parser** (`lib/domain/voice-parser.ts`), used for typing, demo 
 - Handles corrections (`nahi …`, `actually …`, `… kar do`), removal (`hata do`, `nahi chahiye`), undo and the total query.
 - Emits the same `OrderAction`s as every other path.
 
+**Practice order** (`lib/domain/practice-order.ts`, `components/billing/practice-order.tsx`): this parser and the action engine on the constant demo catalog, held in React state. It calls no API, IndexedDB store, listener or microphone, so there is nothing to send, sync or clean up afterwards. The server decides who gets it: `getPublicConfig().practice` is true only for `APP_MODE=demo` with the browser voice and no configuration error. The entry link reads that value, and both pages (`/helper/practice`, `/owner/orders/practice`) check it again per request and answer `notFound()` otherwise. The role guard applies as on any page.
+
 **Catalog matching** (`lib/domain/catalog-match.ts`):
 - Tries, in order: exact name → alias → phonetic key (aa/a, ee/i, w/v, kh/k, Devanagari) → all tokens → fuzzy edit distance.
 - Then narrows by pack size, price and variant words; ambiguity yields candidate products.
@@ -154,13 +156,13 @@ The **rule-based parser** (`lib/domain/voice-parser.ts`), used for typing, demo 
 
 ## 11. Verification status
 
-| Check | Command | Result (27 Dec 2026, macOS, Node 22, Chromium) |
+| Check | Command | Result (29 Dec 2026, fresh clone, macOS, Node 22, Chromium) |
 | --- | --- | --- |
 | Lint and types | `npm run lint`, `npm run typecheck` | Pass. Lint now skips the untracked `video/` and `portfolio-video/` folders; before, 8 errors came from a minified script there. |
-| Unit | `npm test` | 163 / 163 pass |
-| Integration and security (emulators) | `npm run test:integration` | 55 / 55 pass |
+| Unit | `npm test` | 178 / 178 pass |
+| Integration and security (emulators) | `npm run test:integration` | 56 / 56 pass |
 | Production build | `npm run build` | Pass |
-| Browser, two signed-in phones, scripted Sarvam answers | `E2E_BASE_URL=… npm run test:e2e` | 30 / 30 pass |
+| Browser, two signed-in phones, scripted Sarvam answers, plus a no-key app for the practice order | `E2E_BASE_URL=… E2E_NO_KEY_URL=… npm run test:e2e` | 39 / 39 pass, split over three isolated demo stacks. The cancel test that failed under load until 28 December exposed a real gap: a Cancel could overtake its own recording. That is fixed and has its own API and browser tests. Several tests wait on real audio time, so a sleeping laptop fails them. |
 | Live Sarvam, synthetic speech | `npm run voice:check` and one run through the app | 25 Dec 2026: 48/48 turns, 18/18 edge cases, full scenario. Not repeated since. See [voice-agent.md §6](docs/voice-agent.md#6-what-was-verified). |
 | Docker | `docker compose up --build` | **Not run** for this build (no Docker daemon available). Last verified 29 Nov 2026. |
 | Live Firebase project, hosted deployment | — | **Not run** for this build |
@@ -183,6 +185,8 @@ The **rule-based parser** (`lib/domain/voice-parser.ts`), used for typing, demo 
 | “One kilo atta … actually half” | Correction folds into the same line | Unit |
 | “Dal 200 kg” | Kept exactly, `unusualQuantity` must be confirmed before billing | Unit and integration |
 | Mic denied / timeout / clipped speech | Message with a way forward beside it; recording kept for one more try; unfinished item held back; draft kept | E2E, integration and unit |
+| Practice in the no-key demo | In-memory cart on its own page, gated on the server; no send, bill or storage path | E2E compares all emulator documents and the phone's storage before and after; unit |
+| Cancel while a recording is still uploading | The cancel closes the turn id, so the recording is refused on arrival, before any paid call | E2E and integration |
 | Mic silent, faint or blocked before an order | Optional check in the voice settings, on the phone only: nothing sent, no audio kept, microphone released on close | E2E and unit |
 | Two orders for the last stock | Transaction re-reads stock; one wins, the other gets `INSUFFICIENT_STOCK` | Integration |
 | Finalize double tap / share fails | Idempotency key and order-ID invoice; receipt reopenable, share retryable | Integration and UI |
